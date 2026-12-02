@@ -1,0 +1,292 @@
+package org.lineageos.pckeymapper.core
+
+import kotlin.math.hypot
+
+enum class TouchAction { DOWN, MOVE, UP }
+
+/** A finger, as a fraction of the game window. */
+data class TouchPoint(val id: Int, val x: Float, val y: Float)
+
+/**
+ * One step of the touch stream. [pointers] is every finger down at that moment, the one that goes up
+ * included (the way Android's POINTER_UP lists it), in pointer id order.
+ */
+data class TouchFrame(val action: TouchAction, val pointerId: Int, val pointers: List<TouchPoint>)
+
+/** The fingers that are down. Ids stay the same from down to up. */
+class TouchSurface(private val onFrame: (TouchFrame) -> Unit) {
+    private val points = sortedMapOf<Int, TouchPoint>()
+
+    fun isDown(id: Int): Boolean = points.containsKey(id)
+
+    fun down(id: Int, x: Float, y: Float) {
+        if (isDown(id)) return
+        points[id] = TouchPoint(id, x, y)
+        onFrame(TouchFrame(TouchAction.DOWN, id, points.values.toList()))
+    }
+
+    fun move(id: Int, x: Float, y: Float) {
+        if (!isDown(id)) return
+        points[id] = TouchPoint(id, x, y)
+        onFrame(TouchFrame(TouchAction.MOVE, id, points.values.toList()))
+    }
+
+    fun up(id: Int) {
+        if (!isDown(id)) return
+        val snapshot = points.values.toList()
+        points.remove(id)
+        onFrame(TouchFrame(TouchAction.UP, id, snapshot))
+    }
+
+    fun releaseAll() = points.keys.toList().forEach(::up)
+}
+
+/** Hands out the lowest free finger id, so a control keeps its id while it is held. */
+class PointerPool(private val size: Int = MAX_FINGERS) {
+    private val used = BooleanArray(size)
+
+    fun acquire(): Int? {
+        val free = used.indexOfFirst { !it }
+        if (free < 0) return null
+        used[free] = true
+        return free
+    }
+
+    fun release(id: Int) {
+        if (id in 0 until size) used[id] = false
+    }
+
+    companion object {
+        const val MAX_FINGERS = 10
+    }
+}
+
+class EngineEnv(
+    val surface: TouchSurface,
+    val pool: PointerPool,
+    val window: () -> WindowSize,
+    val isAimActive: () -> Boolean,
+    val sensitivity: Float,
+    val clock: () -> Long,
+)
+
+interface ControlHandler {
+    val bindings: List<Binding>
+    fun onBinding(binding: Binding, isDown: Boolean) {}
+    fun onMouseMove(dx: Float, dy: Float) {}
+    fun onTick(now: Long) {}
+
+    /** The mouse started or stopped aiming: whatever depends on the mouse lets go. */
+    fun onAimChanged() {}
+
+    fun releaseAll()
+}
+
+/** A finger that one control holds: takes an id on down and gives it back on up. */
+class HeldFinger(private val env: EngineEnv) {
+    var id: Int? = null
+        private set
+
+    val isDown: Boolean get() = id != null
+
+    fun press(x: Float, y: Float): Boolean {
+        if (isDown) return true
+        val acquired = env.pool.acquire() ?: return false
+        id = acquired
+        env.surface.down(acquired, x, y)
+        return true
+    }
+
+    fun moveTo(x: Float, y: Float) {
+        val current = id ?: return
+        env.surface.move(current, x, y)
+    }
+
+    fun lift() {
+        val current = id ?: return
+        env.surface.up(current)
+        env.pool.release(current)
+        id = null
+    }
+}
+
+class TapHandler(private val control: TapControl, private val env: EngineEnv) : ControlHandler {
+    private val finger = HeldFinger(env)
+    override val bindings = listOfNotNull(control.binding)
+
+    override fun onBinding(binding: Binding, isDown: Boolean) {
+        if (!isDown) return finger.lift()
+        if (isBlockedByAim(binding)) return
+        finger.press(control.x, control.y)
+    }
+
+    /** A mouse button only fires while the mouse is captured for aiming. */
+    private fun isBlockedByAim(binding: Binding) = binding is Binding.Mouse && !env.isAimActive()
+
+    override fun onAimChanged() {
+        if (control.binding is Binding.Mouse) finger.lift()
+    }
+
+    override fun releaseAll() = finger.lift()
+}
+
+class JoystickHandler(private val control: JoystickControl, private val env: EngineEnv) : ControlHandler {
+    private val finger = HeldFinger(env)
+    private val held = mutableSetOf<Binding>()
+    override val bindings = listOfNotNull(control.up, control.left, control.down, control.right)
+
+    override fun onBinding(binding: Binding, isDown: Boolean) {
+        if (isDown) held.add(binding) else held.remove(binding)
+        refresh()
+    }
+
+    private fun refresh() {
+        val dx = axisOf(control.right, control.left)
+        val dy = axisOf(control.down, control.up)
+        if (dx == 0f && dy == 0f) return release()
+        val window = env.window()
+        if (window.isEmpty) return
+        val length = hypot(dx, dy)
+        val reach = control.radius * window.shortSide
+        if (!finger.isDown) {
+            if (!finger.press(control.x, control.y)) return
+        }
+        finger.moveTo(
+            Geometry.clampUnit(control.x + dx / length * reach / window.width),
+            Geometry.clampUnit(control.y + dy / length * reach / window.height),
+        )
+    }
+
+    private fun axisOf(positive: Binding?, negative: Binding?): Float =
+        (if (positive in held) 1f else 0f) - (if (negative in held) 1f else 0f)
+
+    private fun release() {
+        finger.moveTo(control.x, control.y)
+        finger.lift()
+    }
+
+    override fun releaseAll() {
+        held.clear()
+        finger.lift()
+    }
+}
+
+class AimHandler(private val control: AimControl, private val env: EngineEnv) : ControlHandler {
+    private val finger = HeldFinger(env)
+    private var x = 0f
+    private var y = 0f
+    private var lastMoveAt = 0L
+    override val bindings = emptyList<Binding>()
+
+    override fun onMouseMove(dx: Float, dy: Float) {
+        val window = env.window()
+        if (window.isEmpty) return
+        if (!finger.isDown && !startAtCenter()) return
+        val gain = control.sensitivity * env.sensitivity
+        x += dx * gain / window.width
+        y += dy * gain / window.height
+        lastMoveAt = env.clock()
+        if (isOutsideRegion()) return finger.lift()
+        finger.moveTo(x, y)
+    }
+
+    private fun startAtCenter(): Boolean {
+        x = (control.left + control.right) / 2f
+        y = (control.top + control.bottom) / 2f
+        return finger.press(x, y)
+    }
+
+    private fun isOutsideRegion() =
+        x < control.left || x > control.right || y < control.top || y > control.bottom
+
+    override fun onTick(now: Long) {
+        if (finger.isDown && now - lastMoveAt > IDLE_MS) finger.lift()
+    }
+
+    override fun onAimChanged() = finger.lift()
+
+    override fun releaseAll() = finger.lift()
+
+    companion object {
+        const val IDLE_MS = 90L
+    }
+}
+
+/** Turns keys, mouse buttons and mouse movement into the touch stream of one profile. */
+class KeyMapEngine(
+    private val profile: Profile,
+    clock: () -> Long,
+    onFrame: (TouchFrame) -> Unit,
+) {
+    private val surface = TouchSurface(onFrame)
+    private var window = WindowSize(0f, 0f)
+    private var aimActive = false
+    private val env = EngineEnv(surface, PointerPool(), { window }, { aimActive }, profile.sensitivity, clock)
+    private val handlers = profile.controls.map { it.createHandler(env) }
+    private val byBinding: Map<Binding, List<ControlHandler>> =
+        handlers.flatMap { handler -> handler.bindings.map { it to handler } }
+            .groupBy({ it.first }, { it.second })
+    private val held = mutableSetOf<Binding>()
+
+    val isAimActive: Boolean get() = aimActive
+    val hasAim: Boolean = profile.controls.any { it is AimControl }
+
+    fun setWindow(size: WindowSize) {
+        window = size
+    }
+
+    fun isConsumingKey(keyCode: Int): Boolean =
+        keyCode == profile.aimToggleKey && hasAim || byBinding.containsKey(Binding.Key(keyCode))
+
+    /** True when the key belongs to the mapping and must not reach the game. */
+    fun onKey(keyCode: Int, isDown: Boolean): Boolean {
+        if (keyCode == profile.aimToggleKey && hasAim) return onAimKey(isDown)
+        return dispatchBinding(Binding.Key(keyCode), isDown)
+    }
+
+    private fun onAimKey(isDown: Boolean): Boolean {
+        val isRepeat = isDown && !held.add(AIM_KEY)
+        if (!isDown) held.remove(AIM_KEY)
+        if (isDown && !isRepeat) setAimActive(!aimActive)
+        return true
+    }
+
+    /** True when the button belongs to the mapping. Only mapped while the mouse is aiming. */
+    fun onMouseButton(button: Int, isDown: Boolean): Boolean {
+        if (!aimActive) return false
+        return dispatchBinding(Binding.Mouse(button), isDown)
+    }
+
+    private fun dispatchBinding(binding: Binding, isDown: Boolean): Boolean {
+        val targets = byBinding[binding] ?: return false
+        val isRepeat = isDown && !held.add(binding)
+        if (!isDown) held.remove(binding)
+        if (!isRepeat) targets.forEach { it.onBinding(binding, isDown) }
+        return true
+    }
+
+    fun onMouseMove(dx: Float, dy: Float) {
+        if (!aimActive) return
+        handlers.forEach { it.onMouseMove(dx, dy) }
+    }
+
+    fun onTick(now: Long) = handlers.forEach { it.onTick(now) }
+
+    fun setAimActive(active: Boolean) {
+        if (aimActive == active) return
+        aimActive = active
+        held.removeAll { it is Binding.Mouse }
+        handlers.forEach { it.onAimChanged() }
+    }
+
+    fun releaseAll() {
+        handlers.forEach { it.releaseAll() }
+        held.clear()
+        aimActive = false
+    }
+
+    private companion object {
+        // Stands for the aim toggle key in the held set (key code 0 is never a real key).
+        val AIM_KEY = Binding.Key(KeyCodes.NONE)
+    }
+}
