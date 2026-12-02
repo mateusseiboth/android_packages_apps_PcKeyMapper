@@ -1,0 +1,139 @@
+# PcKeyMapper
+
+Key mapping for games on LineageOS for PCs. Keyboard keys and the mouse become touches on chosen places of
+the game's window, the way the key mapping tools of the PC Android emulators work. Games like Call of Duty
+Mobile only show their touch controls; with this app they are played with keyboard and mouse.
+
+Platform signed priv-app in `system_ext`, Kotlin and Jetpack Compose for the settings, plain views for the
+overlays. The mapping rules live in `core/` (plain Kotlin, no Android) and `src/` reads the device.
+
+## What it does
+
+- **Profile per game** (one per package name), saved on the device (`files/profiles/<package>.json`).
+  Each profile can be turned on or off. The mapping starts by itself when that game has the focus and
+  stops when it loses it.
+- **Editor over the running game.** Open it with the shortcut (default `Ctrl + Shift + K`) or with
+  *Edit layout* in the app. Add controls, drag them over the game's own buttons, drag the corner to
+  resize, press keys to assign them, Save.
+- **Controls**
+  - *Tap*: a key or a mouse button taps a point. Press is touch down, release is touch up, so holding works.
+  - *Joystick*: four keys (WASD by default, any keys) drag a finger around a center with a radius,
+    diagonals included.
+  - *Aim*: the mouse drags a finger inside a region, with a sensitivity. The aim key (default `F1`,
+    per profile) switches between aim mode (mouse captured, pointer hidden) and the normal mouse.
+  - Mouse buttons are mapped like keys (a tap control assigned to *Left click* fires while aiming).
+  - Several fingers at once with stable pointer ids: moving with the joystick while aiming and firing.
+- **Hint** at the top of the game window: which mode is on and how to open the editor. It fades by itself
+  and has a close button; it can be turned off in the settings.
+- **Settings** (the app): the list of games with a profile, on/off, sensitivity, the shortcuts, export and
+  import of a profile as a `.keymap.json` file.
+
+Shortcuts (changeable in the settings): `Ctrl + Shift + K` opens or closes the editor, `Ctrl + Shift + M`
+pauses or resumes the mapping of the game in front. The shortcut keys never reach the game.
+
+## How to use
+
+1. Open **Key Mapper** and turn *Key mapping* on (it switches its accessibility service on).
+2. *Add game*, pick the game. It opens and the editor appears over it. Or open the game yourself and press
+   `Ctrl + Shift + K`.
+3. *Joystick*, *Tap* and *Aim* add a control. Drag it over the game's button or stick, drag the corner to
+   resize. *Set key* asks for the key of the selected control (the four directions in turn for a joystick;
+   for a tap you can click a mouse button instead). *Aim key* sets the key that toggles the aim.
+   *Sens -* and *Sens +* change the sensitivity of the selected aim control. `Delete` removes a control.
+4. *Save*. The mapping is live. Press the aim key to capture the mouse, press it again to get it back.
+
+## Technical decisions
+
+Everything below was checked in this tree's source (frameworks/base and frameworks/native), not assumed.
+
+### Injecting touches: `InputManager.injectInputEvent`, not uinput
+
+The app is platform signed, so it holds `INJECT_EVENTS`. The engine produces frames (which finger goes
+down, moves or up, with the full list of fingers) and `TouchInjector` turns each into one multi-pointer
+`MotionEvent` (`SOURCE_TOUCHSCREEN`, `TOOL_TYPE_FINGER`, `ACTION_POINTER_DOWN/UP` with the pointer index,
+pointer ids chosen by the engine and kept from down to up), injected asynchronously on the default display.
+
+Why not a virtual touchscreen through uinput: it needs a native helper with access to `/dev/uinput`,
+sepolicy, a display association for the new device and a build of C++ code, for the same result. The
+dispatcher treats an injected touch like a real one: the game receives ordinary fingers. Injected events
+use device id 0, so the dispatcher keeps their touch state apart from the real touchscreen's, and both work
+together.
+
+### Capturing keys and mouse while the game keeps the focus: an accessibility service
+
+- **Keys**: `AccessibilityService.onKeyEvent` with `FLAG_REQUEST_FILTER_KEY_EVENTS` sees every key before
+  the game and returns true to consume it (`KeyboardInterceptor`). Mapped keys, the aim key and the
+  shortcuts are consumed; every other key reaches the game.
+- **Mouse**: `AccessibilityServiceInfo.setMotionEventSources(SOURCE_MOUSE)` makes
+  `AccessibilityInputFilter` (the `FLAG_FEATURE_INTERCEPT_GENERIC_MOTION_EVENTS` stage) hand every mouse
+  event to the service and keep it from the rest of the system. The app turns this on only while the aim
+  is on, so in normal mouse mode the game gets the mouse untouched. Relative movement comes from
+  `AXIS_RELATIVE_X/Y` (set for every mouse event by `CursorInputMapper` and kept by `PointerChoreographer`),
+  so the screen edge does not stop the aim. Button presses are `ACTION_BUTTON_PRESS/RELEASE`.
+- **Raw mouse**: while aiming the app calls `InputManager.setMouseScalingEnabled(false, display)`
+  (`SET_POINTER_SPEED`), so the pointer acceleration does not bend the aim.
+- **Pointer hidden**: the consumed mouse still moves the cursor drawn by the system, and nothing but
+  `InputManagerInternal` could hide it. That needs one small framework change (below).
+
+Why not pointer capture (`View.requestPointerCapture`): `InputDispatcher::requestPointerCapture` ignores the
+request unless the window asking is the focused one (`InputDispatcher.cpp`, "window does not have focus").
+An overlay would have to take the focus from the game, and games that pause when their window loses the
+focus would pause. The accessibility route keeps the game focused.
+
+Why not a touchable overlay that eats the mouse: a targeted or untargeted injected touch is hit-tested
+against windows by position, so a touchable overlay on top of the game would receive the injected fingers.
+
+The app turns its own accessibility service on through `WRITE_SECURE_SETTINGS` (listed in
+`etc/privapp-permissions-pckeymapper.xml`). While it is on, Android reports accessibility as enabled.
+
+### Overlays: `TYPE_ACCESSIBILITY_OVERLAY`
+
+Windows of this type, added from the accessibility service, sit at layer 31 in `WindowManagerPolicy`, above
+the navigation bar and taskbar (24) and any app window, in fullscreen and in freeform (desktop mode), and
+need no overlay permission. The editor covers the display, never takes the focus (the game keeps it and
+keys reach the editor through the service) and is touchable; the hint is a small window that lets touches
+through while the mouse is captured.
+
+### Which game is in front, and where
+
+`ActivityTaskManager.getTasks` (`REAL_GET_TASKS`): the focused, visible standard task of the default
+display, with `topActivityMainWindowFrame` (the window without the caption) or the task bounds. Controls
+are saved as fractions of that window, so a profile follows the window when it moves or is resized (the
+service looks again on every accessibility window event and once a second while a profile is enabled).
+
+### Framework change (separate commit, local branch `keymapper` of frameworks/base, not pushed)
+
+`Input: let a privileged app hide the mouse pointer of a display`: `IInputManager.setMousePointerVisible`
+and `InputManager.setMousePointerVisible(visible, displayId)`, guarded by `SET_POINTER_SPEED` like
+`setMouseScalingEnabled`, calling the existing per display `pointerIconVisible` of
+`InputManagerService`. Java and AIDL only. The app calls it by name, so on an image without the commit
+everything works and only the cursor stays on screen while aiming. The hidden state belongs to the display:
+the app sets it back when the aim ends, the game loses the focus or the service stops.
+
+## Files
+
+```
+core/src/.../core/   Keys (key codes, hotkeys, bindings), Geometry, Control (tap, joystick, aim),
+                     Engine (touch surface, pointer ids, handlers, KeyMapEngine), Profile,
+                     MiniJson, ProfileCodec (profile and settings files)
+src/.../             KeyMapperService (accessibility service), SessionController (what runs now),
+                     TouchInjector, PointerControl, GameWindowTracker, KeyMapperStore, ServiceEnabler,
+                     EditorOverlay, HintOverlay, BindingLabels, MainActivity, ui/ (Compose settings)
+etc/                 privapp permissions
+tools/typecheck.sh   compiles core and src on the host, no Android build
+```
+
+## Checking without a build
+
+`tools/typecheck.sh` compiles `core/` and `src/` with the tree's Kotlin compiler and Compose plugin against
+the androidx jars and the framework jar of an earlier build (`out/soong/.intermediates`, or the directory in
+`$KEYMAPPER_JARS` holding `framework.jar` and `kotlinx_coroutines.jar`). It builds no APK.
+
+## Limits
+
+- Needs the accessibility service on. Some games or anti-cheat checks look at it.
+- One display (the default one). The mouse wheel is not mapped.
+- Injected touches go to whatever is under the finger: a window of another app over the game would get them.
+- The pointer is hidden only with the frameworks/base commit; without it the cursor stays visible.
+- While aiming, a real touchscreen still reaches the game; the keyboard mapped keys do not.
+- Written without access to a device build: see CLAUDE.md for what has not been run.
