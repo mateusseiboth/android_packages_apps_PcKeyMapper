@@ -1,0 +1,393 @@
+package org.lineageos.pckeymapper
+
+import android.content.Context
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.PixelFormat
+import android.graphics.RectF
+import android.view.ContextThemeWrapper
+import android.view.Gravity
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.View
+import android.view.WindowManager
+import android.widget.Button
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.TextView
+import org.lineageos.pckeymapper.core.AimControl
+import org.lineageos.pckeymapper.core.Binding
+import org.lineageos.pckeymapper.core.Control
+import org.lineageos.pckeymapper.core.ControlFactory
+import org.lineageos.pckeymapper.core.JoystickControl
+import org.lineageos.pckeymapper.core.MouseButtons
+import org.lineageos.pckeymapper.core.Profile
+import org.lineageos.pckeymapper.core.PxRect
+import org.lineageos.pckeymapper.core.TapControl
+import org.lineageos.pckeymapper.core.WindowSize
+
+/**
+ * The editor on top of the running game. Controls are drawn over the game's own buttons, dragged to move,
+ * dragged by their corner to resize, and given keys by pressing them. Nothing is saved until Save.
+ * Keys reach it through the service (the game keeps the focus); touch and mouse reach its window.
+ */
+class EditorOverlay(
+    private val context: Context,
+    private var gameWindow: GameWindow,
+    initial: Profile,
+    private val labels: BindingLabels,
+    private val onSave: (Profile) -> Unit,
+    private val onClose: () -> Unit,
+) {
+    private val windowManager = context.getSystemService(WindowManager::class.java)
+    private val themed = ContextThemeWrapper(context, android.R.style.Theme_DeviceDefault_DayNight)
+    private val density = context.resources.displayMetrics.density
+    private var profile = initial
+    private var selectedId: String? = null
+    private var pendingSlots: List<String> = emptyList()
+    private var isAssigningAimKey = false
+    private var root: FrameLayout? = null
+    private lateinit var status: TextView
+
+    private val isAssigning: Boolean get() = pendingSlots.isNotEmpty() || isAssigningAimKey
+    private val selected: Control? get() = selectedId?.let(profile::findControl)
+
+    fun show() {
+        val canvas = EditorCanvas(themed)
+        status = TextView(themed).apply { setTextColor(Color.WHITE); textSize = 13f }
+        val frame = FrameLayout(themed).apply {
+            addView(canvas, FrameLayout.LayoutParams(-1, -1))
+            addView(buildToolbar(), buildToolbarParams())
+        }
+        root = frame
+        windowManager.addView(frame, buildWindowParams())
+        refreshStatus()
+    }
+
+    fun dismiss() {
+        val view = root ?: return
+        root = null
+        runCatching { windowManager.removeView(view) }
+    }
+
+    fun updateWindow(newWindow: GameWindow) {
+        gameWindow = newWindow
+        root?.invalidate()
+        root?.getChildAt(0)?.invalidate()
+    }
+
+    /** Every key goes here while the editor is open. */
+    fun onKey(event: KeyEvent) {
+        if (event.action != KeyEvent.ACTION_DOWN || event.repeatCount > 0) return
+        val action = KEY_ACTIONS[event.keyCode]?.takeUnless { isAssigning }
+        if (action != null) return action(this)
+        if (event.keyCode == KeyEvent.KEYCODE_ESCAPE) return onEscape()
+        if (isAssigning) assignKey(event.keyCode)
+    }
+
+    private fun onEscape() {
+        if (isAssigning) return cancelAssigning()
+        onClose()
+    }
+
+    private fun assignKey(keyCode: Int) = assignBinding(Binding.Key(keyCode), keyCode)
+
+    private fun assignBinding(binding: Binding, keyCode: Int) {
+        if (isAssigningAimKey) return finishAimKey(keyCode)
+        val control = selected ?: return cancelAssigning()
+        val slot = pendingSlots.first()
+        profile = profile.replacedControl(control.withBinding(slot, binding))
+        pendingSlots = pendingSlots.drop(1)
+        refreshAll()
+    }
+
+    private fun finishAimKey(keyCode: Int) {
+        profile = profile.copy(aimToggleKey = keyCode)
+        isAssigningAimKey = false
+        refreshAll()
+    }
+
+    private fun cancelAssigning() {
+        pendingSlots = emptyList()
+        isAssigningAimKey = false
+        refreshAll()
+    }
+
+    private fun startAssigning() {
+        val control = selected ?: return refreshStatus()
+        pendingSlots = control.slots
+        refreshAll()
+    }
+
+    private fun startAimKey() {
+        isAssigningAimKey = true
+        pendingSlots = emptyList()
+        refreshAll()
+    }
+
+    private fun addControl(kind: String) {
+        val control = ControlFactory.build(profile, kind) ?: return
+        profile = profile.withControl(control)
+        selectedId = control.id
+        pendingSlots = emptyList()
+        refreshAll()
+    }
+
+    private fun deleteSelected() {
+        val id = selectedId ?: return
+        profile = profile.withoutControl(id)
+        selectedId = null
+        pendingSlots = emptyList()
+        refreshAll()
+    }
+
+    private fun changeSensitivity(step: Float) {
+        val aim = selected as? AimControl ?: return refreshStatus()
+        val value = (aim.sensitivity + step).coerceIn(AimControl.MIN_SENSITIVITY, AimControl.MAX_SENSITIVITY)
+        profile = profile.replacedControl(aim.copy(sensitivity = Math.round(value * 10f) / 10f))
+        refreshAll()
+    }
+
+    private fun refreshAll() {
+        refreshStatus()
+        root?.getChildAt(0)?.invalidate()
+    }
+
+    private fun refreshStatus() {
+        status.text = buildStatusText()
+    }
+
+    private fun buildStatusText(): String {
+        val aim = selected as? AimControl
+        return when {
+            isAssigningAimKey -> context.getString(R.string.editor_press_aim_key)
+            pendingSlots.isNotEmpty() -> context.getString(R.string.editor_press_key, slotName(pendingSlots.first()))
+            aim != null -> context.getString(R.string.editor_aim_sensitivity, aim.sensitivity)
+            else -> context.getString(R.string.editor_idle, labels.ofKey(profile.aimToggleKey))
+        }
+    }
+
+    private fun slotName(slot: String): String = context.getString(SLOT_NAMES.getValue(slot))
+
+    private fun buildToolbar(): LinearLayout {
+        val rows = listOf(
+            listOf(
+                R.string.editor_add_tap to { addControl(TapControl.KIND) },
+                R.string.editor_add_joystick to { addControl(JoystickControl.KIND) },
+                R.string.editor_add_aim to { addControl(AimControl.KIND) },
+                R.string.editor_assign to ::startAssigning,
+                R.string.editor_delete to ::deleteSelected,
+            ),
+            listOf(
+                R.string.editor_aim_key to ::startAimKey,
+                R.string.editor_sensitivity_down to { changeSensitivity(-SENSITIVITY_STEP) },
+                R.string.editor_sensitivity_up to { changeSensitivity(SENSITIVITY_STEP) },
+                R.string.editor_save to { onSave(profile) },
+                R.string.editor_close to { onClose() },
+            ),
+        )
+        return LinearLayout(themed).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.argb(210, 20, 20, 20))
+            setPadding(dp(8), dp(6), dp(8), dp(6))
+            rows.forEach { addView(buildRow(it)) }
+            addView(status)
+        }
+    }
+
+    private fun buildRow(actions: List<Pair<Int, () -> Unit>>): LinearLayout =
+        LinearLayout(themed).apply {
+            orientation = LinearLayout.HORIZONTAL
+            actions.forEach { (label, action) ->
+                addView(Button(themed).apply {
+                    setText(label)
+                    isAllCaps = false
+                    textSize = 12f
+                    setOnClickListener { action() }
+                })
+            }
+        }
+
+    private fun buildToolbarParams() = FrameLayout.LayoutParams(-2, -2).apply {
+        gravity = Gravity.TOP or Gravity.START
+        leftMargin = gameWindow.bounds.left + dp(8)
+        topMargin = gameWindow.bounds.top + dp(8)
+    }
+
+    private fun buildWindowParams() = WindowManager.LayoutParams(
+        WindowManager.LayoutParams.MATCH_PARENT,
+        WindowManager.LayoutParams.MATCH_PARENT,
+        WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+            WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or
+            WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+        PixelFormat.TRANSLUCENT,
+    ).apply {
+        layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+        setTitle(context.getString(R.string.app_name))
+    }
+
+    private fun dp(value: Int) = (value * density).toInt()
+
+    private fun findWindowSize() = WindowSize(gameWindow.bounds.width().toFloat(), gameWindow.bounds.height().toFloat())
+
+    /** The drawing and the pointer work of the editor: moves, resizes and picks controls. */
+    private inner class EditorCanvas(ctx: Context) : View(ctx) {
+        private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+        private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = dp(2).toFloat() }
+        private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.WHITE
+            textSize = dp(14).toFloat()
+            textAlign = Paint.Align.CENTER
+        }
+        private var drag: Drag = Drag.None
+        private var lastX = 0f
+        private var lastY = 0f
+
+        override fun onDraw(canvas: Canvas) {
+            val size = findWindowSize()
+            fill.color = Color.argb(60, 0, 0, 0)
+            canvas.drawRect(frameRect(), fill)
+            profile.controls.forEach { drawControl(canvas, it, size) }
+        }
+
+        private fun frameRect() = RectF(gameWindow.bounds)
+
+        private fun drawControl(canvas: Canvas, control: Control, size: WindowSize) {
+            val bounds = toScreen(control.findBounds(size))
+            val isSelected = control.id == selectedId
+            fill.color = Color.argb(if (isSelected) 120 else 80, 30, 144, 255)
+            stroke.color = if (isSelected) Color.YELLOW else Color.WHITE
+            val shape = SHAPES.getValue(control.kind)
+            shape(canvas, bounds, fill)
+            shape(canvas, bounds, stroke)
+            drawLabels(canvas, control, bounds)
+            if (isSelected) canvas.drawCircle(bounds.right, bounds.bottom, dp(HANDLE_DP).toFloat(), fill.also { it.color = Color.YELLOW })
+        }
+
+        private fun drawLabels(canvas: Canvas, control: Control, bounds: RectF) {
+            val lines = LABEL_LAYOUTS.getValue(control.kind)(control, bounds, labels, context)
+            lines.forEach { (label, x, y) -> canvas.drawText(label, x, y, text) }
+        }
+
+        private fun toScreen(rect: PxRect) = RectF(
+            gameWindow.bounds.left + rect.left, gameWindow.bounds.top + rect.top,
+            gameWindow.bounds.left + rect.right, gameWindow.bounds.top + rect.bottom,
+        )
+
+        override fun onTouchEvent(event: MotionEvent): Boolean {
+            val handler = TOUCH_HANDLERS[event.actionMasked] ?: return true
+            handler(this, event)
+            return true
+        }
+
+        fun onPointerDown(event: MotionEvent) {
+            lastX = event.x
+            lastY = event.y
+            if (isAssigning) return assignFromMouse(event)
+            drag = pickDrag(event.x, event.y)
+            selectedId = (drag as? Drag.OnControl)?.id
+            refreshAll()
+        }
+
+        private fun assignFromMouse(event: MotionEvent) {
+            val button = MouseButtons.ALL.firstOrNull { event.buttonState and it != 0 } ?: return
+            val canTakeMouse = selected is TapControl && !isAssigningAimKey
+            if (canTakeMouse) assignBinding(Binding.Mouse(button), 0)
+        }
+
+        private fun pickDrag(x: Float, y: Float): Drag {
+            val size = findWindowSize()
+            val current = selected
+            val handleHit = current != null && isOnHandle(toScreen(current.findBounds(size)), x, y)
+            if (handleHit) return Drag.OnControl(current!!.id, isResizing = true)
+            val hit = profile.controls.lastOrNull { toScreen(it.findBounds(size)).contains(x, y) }
+            return hit?.let { Drag.OnControl(it.id, isResizing = false) } ?: Drag.None
+        }
+
+        private fun isOnHandle(bounds: RectF, x: Float, y: Float): Boolean {
+            val reach = dp(HANDLE_DP * 2).toFloat()
+            return Math.abs(x - bounds.right) <= reach && Math.abs(y - bounds.bottom) <= reach
+        }
+
+        fun onPointerMove(event: MotionEvent) {
+            val current = drag as? Drag.OnControl ?: return
+            val control = profile.findControl(current.id) ?: return
+            val size = findWindowSize()
+            val moved = if (current.isResizing) {
+                control.resizedTo(event.x - gameWindow.bounds.left, event.y - gameWindow.bounds.top, size)
+            } else {
+                control.moved((event.x - lastX) / size.width, (event.y - lastY) / size.height)
+            }
+            lastX = event.x
+            lastY = event.y
+            profile = profile.replacedControl(moved)
+            invalidate()
+        }
+
+        fun onPointerUp(event: MotionEvent) {
+            drag = Drag.None
+            refreshAll()
+        }
+    }
+
+    private sealed interface Drag {
+        object None : Drag
+        data class OnControl(val id: String, val isResizing: Boolean) : Drag
+    }
+
+    private data class LabelAt(val text: String, val x: Float, val y: Float)
+
+    private companion object {
+        const val HANDLE_DP = 8
+        const val SENSITIVITY_STEP = 0.1f
+
+        val SLOT_NAMES: Map<String, Int> = mapOf(
+            TapControl.SLOT_KEY to R.string.slot_key,
+            JoystickControl.SLOT_UP to R.string.slot_up,
+            JoystickControl.SLOT_LEFT to R.string.slot_left,
+            JoystickControl.SLOT_DOWN to R.string.slot_down,
+            JoystickControl.SLOT_RIGHT to R.string.slot_right,
+        )
+
+        // Keys that act in the editor when no key is being assigned.
+        val KEY_ACTIONS: Map<Int, (EditorOverlay) -> Unit> = mapOf(
+            KeyEvent.KEYCODE_DEL to { editor -> editor.deleteSelected() },
+            KeyEvent.KEYCODE_FORWARD_DEL to { editor -> editor.deleteSelected() },
+        )
+
+        val SHAPES: Map<String, (Canvas, RectF, Paint) -> Unit> = mapOf(
+            TapControl.KIND to { c, r, p -> c.drawCircle(r.centerX(), r.centerY(), r.width() / 2f, p) },
+            JoystickControl.KIND to { c, r, p -> c.drawCircle(r.centerX(), r.centerY(), r.width() / 2f, p) },
+            AimControl.KIND to { c, r, p -> c.drawRoundRect(r, 24f, 24f, p) },
+        )
+
+        val LABEL_LAYOUTS: Map<String, (Control, RectF, BindingLabels, Context) -> List<LabelAt>> = mapOf(
+            TapControl.KIND to { control, r, labels, _ ->
+                listOf(LabelAt(labels.of((control as TapControl).binding), r.centerX(), r.centerY() + 8f))
+            },
+            JoystickControl.KIND to { control, r, labels, _ ->
+                val stick = control as JoystickControl
+                val reach = r.width() / 2f * 0.62f
+                listOf(
+                    LabelAt(labels.of(stick.up), r.centerX(), r.centerY() - reach),
+                    LabelAt(labels.of(stick.left), r.centerX() - reach, r.centerY() + 8f),
+                    LabelAt(labels.of(stick.down), r.centerX(), r.centerY() + reach + 16f),
+                    LabelAt(labels.of(stick.right), r.centerX() + reach, r.centerY() + 8f),
+                )
+            },
+            AimControl.KIND to { control, r, _, ctx ->
+                val label = ctx.getString(R.string.editor_aim_label, (control as AimControl).sensitivity)
+                listOf(LabelAt(label, r.centerX(), r.centerY()))
+            },
+        )
+
+        val TOUCH_HANDLERS: Map<Int, (EditorOverlay.EditorCanvas, MotionEvent) -> Unit> = mapOf(
+            MotionEvent.ACTION_DOWN to { v, e -> v.onPointerDown(e) },
+            MotionEvent.ACTION_MOVE to { v, e -> v.onPointerMove(e) },
+            MotionEvent.ACTION_UP to { v, e -> v.onPointerUp(e) },
+            MotionEvent.ACTION_CANCEL to { v, e -> v.onPointerUp(e) },
+        )
+    }
+}
