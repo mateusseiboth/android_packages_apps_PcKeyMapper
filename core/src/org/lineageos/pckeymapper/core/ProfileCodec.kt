@@ -1,0 +1,154 @@
+package org.lineageos.pckeymapper.core
+
+/** How one kind of control is written to and read from a profile file. */
+interface ControlCodec {
+    val kind: String
+    fun encode(control: Control): Map<String, Any?>
+    fun decode(id: String, fields: Map<String, Any?>): Control?
+}
+
+private fun Map<String, Any?>.readFloat(name: String, fallback: Float): Float =
+    (this[name] as? Number)?.toFloat() ?: fallback
+
+private fun Map<String, Any?>.readKey(name: String): Binding.Key? =
+    Binding.parse(this[name] as? String) as? Binding.Key
+
+object TapCodec : ControlCodec {
+    override val kind = TapControl.KIND
+
+    override fun encode(control: Control): Map<String, Any?> {
+        val tap = control as TapControl
+        return mapOf("x" to tap.x, "y" to tap.y, "radius" to tap.radius, "key" to tap.binding?.encode())
+    }
+
+    override fun decode(id: String, fields: Map<String, Any?>) = TapControl(
+        id = id,
+        x = Geometry.clampUnit(fields.readFloat("x", 0.5f)),
+        y = Geometry.clampUnit(fields.readFloat("y", 0.5f)),
+        radius = Geometry.clampRange(
+            fields.readFloat("radius", TapControl.DEFAULT_RADIUS), Geometry.MIN_RADIUS, Geometry.MAX_RADIUS,
+        ),
+        binding = Binding.parse(fields["key"] as? String),
+    )
+}
+
+object JoystickCodec : ControlCodec {
+    override val kind = JoystickControl.KIND
+
+    override fun encode(control: Control): Map<String, Any?> {
+        val stick = control as JoystickControl
+        return mapOf(
+            "x" to stick.x, "y" to stick.y, "radius" to stick.radius,
+            "up" to stick.up?.encode(), "left" to stick.left?.encode(),
+            "down" to stick.down?.encode(), "right" to stick.right?.encode(),
+        )
+    }
+
+    override fun decode(id: String, fields: Map<String, Any?>) = JoystickControl(
+        id = id,
+        x = Geometry.clampUnit(fields.readFloat("x", 0.2f)),
+        y = Geometry.clampUnit(fields.readFloat("y", 0.7f)),
+        radius = Geometry.clampRange(
+            fields.readFloat("radius", JoystickControl.DEFAULT_RADIUS), Geometry.MIN_RADIUS, Geometry.MAX_RADIUS,
+        ),
+        up = fields.readKey("up"),
+        left = fields.readKey("left"),
+        down = fields.readKey("down"),
+        right = fields.readKey("right"),
+    )
+}
+
+object AimCodec : ControlCodec {
+    override val kind = AimControl.KIND
+
+    override fun encode(control: Control): Map<String, Any?> {
+        val aim = control as AimControl
+        return mapOf(
+            "left" to aim.left, "top" to aim.top, "right" to aim.right, "bottom" to aim.bottom,
+            "sensitivity" to aim.sensitivity,
+        )
+    }
+
+    override fun decode(id: String, fields: Map<String, Any?>): Control? {
+        val left = Geometry.clampUnit(fields.readFloat("left", 0.5f))
+        val top = Geometry.clampUnit(fields.readFloat("top", 0.1f))
+        val right = Geometry.clampUnit(fields.readFloat("right", 0.95f))
+        val bottom = Geometry.clampUnit(fields.readFloat("bottom", 0.9f))
+        if (right - left < AimControl.MIN_SIDE || bottom - top < AimControl.MIN_SIDE) return null
+        return AimControl(
+            id, left, top, right, bottom,
+            Geometry.clampRange(
+                fields.readFloat("sensitivity", 1f), AimControl.MIN_SENSITIVITY, AimControl.MAX_SENSITIVITY,
+            ),
+        )
+    }
+}
+
+/** Profile and settings files. A file that does not parse gives null, never a half profile. */
+object ProfileCodec {
+    const val VERSION = 1
+    private val CODECS: Map<String, ControlCodec> = listOf(TapCodec, JoystickCodec, AimCodec).associateBy { it.kind }
+
+    fun encode(profile: Profile): String = MiniJson.write(
+        mapOf(
+            "version" to VERSION,
+            "package" to profile.packageName,
+            "label" to profile.label,
+            "enabled" to profile.isEnabled,
+            "sensitivity" to profile.sensitivity,
+            "aimToggleKey" to profile.aimToggleKey,
+            "controls" to profile.controls.map(::encodeControl),
+        ),
+    )
+
+    private fun encodeControl(control: Control): Map<String, Any?> {
+        val codec = CODECS.getValue(control.kind)
+        return linkedMapOf<String, Any?>("kind" to control.kind, "id" to control.id) + codec.encode(control)
+    }
+
+    fun decode(text: String): Profile? {
+        val root = runCatching { MiniJson.parse(text) }.getOrNull() as? Map<*, *> ?: return null
+        val packageName = (root["package"] as? String)?.takeIf(::isPackageName) ?: return null
+        val rawControls = root["controls"] as? List<*> ?: emptyList<Any?>()
+        return Profile(
+            packageName = packageName,
+            label = (root["label"] as? String) ?: packageName,
+            isEnabled = (root["enabled"] as? Boolean) ?: true,
+            sensitivity = Geometry.clampRange(
+                (root["sensitivity"] as? Number)?.toFloat() ?: 1f, Profile.MIN_SENSITIVITY, Profile.MAX_SENSITIVITY,
+            ),
+            aimToggleKey = (root["aimToggleKey"] as? Number)?.toInt() ?: KeyCodes.F1,
+            controls = rawControls.mapNotNull(::decodeControl).distinctBy { it.id },
+        )
+    }
+
+    private fun decodeControl(raw: Any?): Control? {
+        val fields = (raw as? Map<*, *>)?.entries?.associate { it.key.toString() to it.value } ?: return null
+        val id = fields["id"] as? String ?: return null
+        return CODECS[fields["kind"]]?.decode(id, fields)
+    }
+
+    /** Same rule as Android package names, which also keeps a file name safe. */
+    fun isPackageName(text: String): Boolean = PACKAGE_NAME.matches(text)
+
+    private val PACKAGE_NAME = Regex("[A-Za-z][A-Za-z0-9_]*(\\.[A-Za-z][A-Za-z0-9_]*)+")
+
+    fun encodeSettings(settings: KeymapperSettings): String = MiniJson.write(
+        mapOf(
+            "version" to VERSION,
+            "editorHotkey" to settings.editorHotkey.encode(),
+            "pauseHotkey" to settings.pauseHotkey.encode(),
+            "hint" to settings.isHintShown,
+        ),
+    )
+
+    fun decodeSettings(text: String): KeymapperSettings {
+        val defaults = KeymapperSettings()
+        val root = runCatching { MiniJson.parse(text) }.getOrNull() as? Map<*, *> ?: return defaults
+        return KeymapperSettings(
+            editorHotkey = Hotkey.parse(root["editorHotkey"] as? String) ?: defaults.editorHotkey,
+            pauseHotkey = Hotkey.parse(root["pauseHotkey"] as? String) ?: defaults.pauseHotkey,
+            isHintShown = (root["hint"] as? Boolean) ?: defaults.isHintShown,
+        )
+    }
+}
