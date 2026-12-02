@@ -1,0 +1,62 @@
+package org.lineageos.pckeymapper
+
+import android.hardware.input.InputManager
+import android.os.SystemClock
+import android.view.InputDevice
+import android.view.MotionEvent
+import org.lineageos.pckeymapper.core.TouchAction
+import org.lineageos.pckeymapper.core.TouchFrame
+
+/**
+ * Turns the touch frames of the engine into real multi-pointer MotionEvents (touchscreen source) and
+ * injects them through InputManager, so the game sees ordinary fingers with the ids the engine chose.
+ */
+class TouchInjector(private val inputManager: InputManager) {
+    private var downTime = 0L
+
+    /** [window] is the game window now; the frame's points are fractions of it. */
+    fun inject(frame: TouchFrame, window: GameWindow) {
+        val now = SystemClock.uptimeMillis()
+        if (frame.action == TouchAction.DOWN && frame.pointers.size == 1) downTime = now
+        val event = buildEvent(frame, window, now)
+        inputManager.injectInputEvent(event, InputManager.INJECT_INPUT_EVENT_MODE_ASYNC)
+        event.recycle()
+    }
+
+    private fun buildEvent(frame: TouchFrame, window: GameWindow, now: Long): MotionEvent {
+        val count = frame.pointers.size
+        val properties = Array(count) { MotionEvent.PointerProperties() }
+        val coords = Array(count) { MotionEvent.PointerCoords() }
+        frame.pointers.forEachIndexed { index, point ->
+            properties[index].id = point.id
+            properties[index].toolType = MotionEvent.TOOL_TYPE_FINGER
+            coords[index].x = window.bounds.left + point.x * window.bounds.width()
+            coords[index].y = window.bounds.top + point.y * window.bounds.height()
+            coords[index].pressure = 1f
+            coords[index].size = 1f
+        }
+        val index = frame.pointers.indexOfFirst { it.id == frame.pointerId }
+        val event = MotionEvent.obtain(
+            downTime, now, encodeAction(frame.action, index, count), count, properties, coords,
+            0, 0, 1f, 1f, DEVICE_ID, 0, InputDevice.SOURCE_TOUCHSCREEN, 0,
+        )
+        event.displayId = window.displayId
+        return event
+    }
+
+    /** The first finger down and the last finger up are plain DOWN and UP, the others carry their index. */
+    private fun encodeAction(action: TouchAction, index: Int, count: Int): Int {
+        val shifted = index shl MotionEvent.ACTION_POINTER_INDEX_SHIFT
+        val isOnly = count == 1
+        return when (action) {
+            TouchAction.MOVE -> MotionEvent.ACTION_MOVE
+            TouchAction.DOWN -> if (isOnly) MotionEvent.ACTION_DOWN else MotionEvent.ACTION_POINTER_DOWN or shifted
+            TouchAction.UP -> if (isOnly) MotionEvent.ACTION_UP else MotionEvent.ACTION_POINTER_UP or shifted
+        }
+    }
+
+    private companion object {
+        // Not a real device: the dispatcher keeps its own touch state for it, apart from the touchscreen's.
+        const val DEVICE_ID = 0
+    }
+}
