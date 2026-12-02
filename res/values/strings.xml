@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Key Mapper</string>
+    <string name="service_label">Key Mapper</string>
+    <string name="service_description">Turns keyboard and mouse input into touches in the games you set up.</string>
+
+    <string name="binding_none">Not set</string>
+    <string name="mouse_left">Left click</string>
+    <string name="mouse_right">Right click</string>
+    <string name="mouse_middle">Middle click</string>
+    <string name="mouse_back">Mouse back</string>
+    <string name="mouse_forward">Mouse forward</string>
+    <string name="mouse_other">Mouse button</string>
+
+    <string name="slot_key">Tap (key or mouse button)</string>
+    <string name="slot_up">Up</string>
+    <string name="slot_left">Left</string>
+    <string name="slot_down">Down</string>
+    <string name="slot_right">Right</string>
+
+    <string name="editor_add_tap">Tap</string>
+    <string name="editor_add_joystick">Joystick</string>
+    <string name="editor_add_aim">Aim</string>
+    <string name="editor_assign">Set key</string>
+    <string name="editor_delete">Delete</string>
+    <string name="editor_aim_key">Aim key</string>
+    <string name="editor_sensitivity_down">Sens -</string>
+    <string name="editor_sensitivity_up">Sens +</string>
+    <string name="editor_save">Save</string>
+    <string name="editor_close">Close</string>
+    <string name="editor_idle">Drag to move, drag the corner to resize. Aim key: %1$s.</string>
+    <string name="editor_press_key">Press the key for %1$s.</string>
+    <string name="editor_press_aim_key">Press the key that turns aiming on and off.</string>
+    <string name="editor_aim_sensitivity">Aim sensitivity %1$.1f. Use Sens - and Sens + to change it.</string>
+    <string name="editor_aim_label">Aim x%1$.1f</string>
+
+    <string name="hint_on">Key mapping on. %1$s opens the editor.</string>
+    <string name="hint_aim">Aiming. Press %1$s to use the mouse.</string>
+    <string name="hint_paused">Key mapping paused. Press %1$s to resume.</string>
+
+    <string name="service_title">Key mapping</string>
+    <string name="service_on">On. Games with a profile start by themselves.</string>
+    <string name="service_off">Off. Turn it on to use keys and mouse in games.</string>
+    <string name="hotkeys_title">Shortcuts</string>
+    <string name="hotkey_editor">Open the editor</string>
+    <string name="hotkey_pause">Pause or resume mapping</string>
+    <string name="hint_setting">Show the hint in games</string>
+    <string name="change">Change</string>
+    <string name="hotkey_dialog_title">New shortcut</string>
+    <string name="hotkey_dialog_text">Press a key while holding Ctrl, Alt or Shift.</string>
+
+    <string name="games_title">Games</string>
+    <string name="games_empty">No games yet. Add one to start.</string>
+    <string name="add_game">Add game</string>
+    <string name="add_game_title">Choose a game</string>
+    <string name="import_profile">Import profile</string>
+    <string name="export_profile">Export</string>
+    <string name="edit_layout">Edit layout</string>
+    <string name="sensitivity_value">Sensitivity %1$s</string>
+    <string name="delete">Delete</string>
+    <string name="delete_title">Delete the profile of %1$s?</string>
+    <string name="cancel">Cancel</string>
+
+    <string name="toast_cannot_open_game">Could not open the game. Open it yourself, then use the editor shortcut.</string>
+    <string name="toast_exported">Profile saved.</string>
+    <string name="toast_export_failed">Could not save the file. Choose another place.</string>
+    <string name="toast_imported">Profile imported.</string>
+    <string name="toast_import_failed">This file is not a profile.</string>
+</resources>

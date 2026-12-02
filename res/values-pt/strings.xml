@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Mapeador de teclas</string>
+    <string name="service_label">Mapeador de teclas</string>
+    <string name="service_description">Transforma teclado e mouse em toques nos jogos que você configurar.</string>
+
+    <string name="binding_none">Sem tecla</string>
+    <string name="mouse_left">Clique esquerdo</string>
+    <string name="mouse_right">Clique direito</string>
+    <string name="mouse_middle">Clique do meio</string>
+    <string name="mouse_back">Voltar do mouse</string>
+    <string name="mouse_forward">Avançar do mouse</string>
+    <string name="mouse_other">Botão do mouse</string>
+
+    <string name="slot_key">Toque (tecla ou botão do mouse)</string>
+    <string name="slot_up">Cima</string>
+    <string name="slot_left">Esquerda</string>
+    <string name="slot_down">Baixo</string>
+    <string name="slot_right">Direita</string>
+
+    <string name="editor_add_tap">Toque</string>
+    <string name="editor_add_joystick">Direcional</string>
+    <string name="editor_add_aim">Mira</string>
+    <string name="editor_assign">Definir tecla</string>
+    <string name="editor_delete">Excluir</string>
+    <string name="editor_aim_key">Tecla da mira</string>
+    <string name="editor_sensitivity_down">Sens -</string>
+    <string name="editor_sensitivity_up">Sens +</string>
+    <string name="editor_save">Salvar</string>
+    <string name="editor_close">Fechar</string>
+    <string name="editor_idle">Arraste para mover e puxe o canto para redimensionar. Tecla da mira: %1$s.</string>
+    <string name="editor_press_key">Pressione a tecla para %1$s.</string>
+    <string name="editor_press_aim_key">Pressione a tecla que liga e desliga a mira.</string>
+    <string name="editor_aim_sensitivity">Sensibilidade da mira %1$.1f. Use Sens - e Sens + para mudar.</string>
+    <string name="editor_aim_label">Mira x%1$.1f</string>
+
+    <string name="hint_on">Mapeamento ligado. %1$s abre o editor.</string>
+    <string name="hint_aim">Mirando. Pressione %1$s para usar o mouse.</string>
+    <string name="hint_paused">Mapeamento pausado. Pressione %1$s para retomar.</string>
+
+    <string name="service_title">Mapeamento de teclas</string>
+    <string name="service_on">Ligado. Jogos com perfil começam sozinhos.</string>
+    <string name="service_off">Desligado. Ligue para usar teclado e mouse nos jogos.</string>
+    <string name="hotkeys_title">Atalhos</string>
+    <string name="hotkey_editor">Abrir o editor</string>
+    <string name="hotkey_pause">Pausar ou retomar o mapeamento</string>
+    <string name="hint_setting">Mostrar a dica nos jogos</string>
+    <string name="change">Mudar</string>
+    <string name="hotkey_dialog_title">Novo atalho</string>
+    <string name="hotkey_dialog_text">Pressione uma tecla segurando Ctrl, Alt ou Shift.</string>
+
+    <string name="games_title">Jogos</string>
+    <string name="games_empty">Nenhum jogo ainda. Adicione um para começar.</string>
+    <string name="add_game">Adicionar jogo</string>
+    <string name="add_game_title">Escolha um jogo</string>
+    <string name="import_profile">Importar perfil</string>
+    <string name="export_profile">Exportar</string>
+    <string name="edit_layout">Editar layout</string>
+    <string name="sensitivity_value">Sensibilidade %1$s</string>
+    <string name="delete">Excluir</string>
+    <string name="delete_title">Excluir o perfil de %1$s?</string>
+    <string name="cancel">Cancelar</string>
+
+    <string name="toast_cannot_open_game">Não foi possível abrir o jogo. Abra você mesmo e use o atalho do editor.</string>
+    <string name="toast_exported">Perfil salvo.</string>
+    <string name="toast_export_failed">Não foi possível salvar o arquivo. Escolha outro local.</string>
+    <string name="toast_imported">Perfil importado.</string>
+    <string name="toast_import_failed">Este arquivo não é um perfil.</string>
+</resources>
