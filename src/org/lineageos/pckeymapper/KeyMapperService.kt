@@ -1,0 +1,67 @@
+package org.lineageos.pckeymapper
+
+import android.accessibilityservice.AccessibilityService
+import android.view.InputDevice
+import android.view.KeyEvent
+import android.view.MotionEvent
+import android.view.accessibility.AccessibilityEvent
+
+/**
+ * The way keys and the mouse reach the app while the game keeps the focus. The system hands every key to
+ * [onKeyEvent] first (true keeps it from the game), and, while the aim is on, every mouse event to
+ * [onMotionEvent] instead of the game (the sources asked for are not sent on).
+ */
+class KeyMapperService : AccessibilityService() {
+    private var session: SessionController? = null
+
+    override fun onServiceConnected() {
+        instance = this
+        session = SessionController(this).also { it.start() }
+        pendingEditorPackage?.let { requestEditor(it) }
+        pendingEditorPackage = null
+    }
+
+    override fun onAccessibilityEvent(event: AccessibilityEvent) {
+        session?.onWindowEvent()
+    }
+
+    override fun onKeyEvent(event: KeyEvent): Boolean = session?.onKeyEvent(event) ?: false
+
+    override fun onMotionEvent(event: MotionEvent) {
+        session?.onMouseEvent(event)
+    }
+
+    override fun onInterrupt() = Unit
+
+    override fun onUnbind(intent: android.content.Intent?): Boolean {
+        session?.stop()
+        session = null
+        instance = null
+        return super.onUnbind(intent)
+    }
+
+    /** Asks the system to keep the mouse from the game (and send it here), or to give it back. */
+    fun setMouseConsumed(isConsumed: Boolean) {
+        val info = serviceInfo ?: return
+        info.motionEventSources = if (isConsumed) InputDevice.SOURCE_MOUSE else 0
+        serviceInfo = info
+    }
+
+    fun requestEditor(packageName: String) {
+        session?.requestEditor(packageName)
+    }
+
+    companion object {
+        @Volatile
+        var instance: KeyMapperService? = null
+            private set
+
+        // An editor asked for before the service was running opens when it connects.
+        @Volatile
+        private var pendingEditorPackage: String? = null
+
+        fun requestEditorOnStart(packageName: String) {
+            pendingEditorPackage = packageName
+        }
+    }
+}

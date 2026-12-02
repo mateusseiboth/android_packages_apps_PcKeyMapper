@@ -1,0 +1,286 @@
+package org.lineageos.pckeymapper
+
+import android.content.pm.PackageManager
+import android.hardware.input.InputManager
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
+import android.view.KeyEvent
+import android.view.MotionEvent
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.launch
+import org.lineageos.pckeymapper.core.Hotkey
+import org.lineageos.pckeymapper.core.KeyMapEngine
+import org.lineageos.pckeymapper.core.KeymapperSettings
+import org.lineageos.pckeymapper.core.Profile
+import org.lineageos.pckeymapper.core.WindowSize
+
+/**
+ * Decides what the app is doing now. The game in front with an enabled profile starts the mapping; the
+ * editor hotkey opens the editor over it; leaving the game stops everything. Keys and the mouse come in
+ * from the accessibility service and go down a short list of routes, the first that takes the event wins.
+ */
+class SessionController(private val service: KeyMapperService) {
+    private val store = KeyMapperStore.get(service)
+    private val handler = Handler(Looper.getMainLooper())
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+    private val tracker = GameWindowTracker(service.packageName)
+    private val inputManager = service.getSystemService(InputManager::class.java)
+    private val injector = TouchInjector(inputManager)
+    private val pointer = PointerControl(inputManager)
+    private val hint = HintOverlay(service)
+    private val labels = BindingLabels(service)
+
+    private var game: ActiveGame? = null
+    private var editor: EditorOverlay? = null
+    private var editorPackage: String? = null
+    private var pendingEditor: PendingEditor? = null
+    private var isCaptured = false
+    private val swallowedKeys = mutableSetOf<Int>()
+    private val dismissedHints = mutableSetOf<String>()
+
+    private val pollRunnable = object : Runnable {
+        override fun run() {
+            refresh()
+            if (isPollNeeded()) handler.postDelayed(this, POLL_MS)
+        }
+    }
+    private val tickRunnable = object : Runnable {
+        override fun run() {
+            game?.engine?.onTick(SystemClock.uptimeMillis())
+            if (isCaptured) handler.postDelayed(this, TICK_MS)
+        }
+    }
+    private val keyRoutes: List<(KeyEvent) -> Boolean> = listOf(::routeHotkey, ::routeEditor, ::routeGame)
+
+    private inner class ActiveGame(var window: GameWindow, val profile: Profile) {
+        var isPaused = false
+        val engine = KeyMapEngine(profile, SystemClock::uptimeMillis) { frame -> injector.inject(frame, window) }
+
+        init {
+            engine.setWindow(findSize(window))
+        }
+
+        fun updateWindow(newWindow: GameWindow) {
+            window = newWindow
+            engine.setWindow(findSize(newWindow))
+        }
+    }
+
+    private class PendingEditor(val packageName: String, val expiresAt: Long)
+
+    fun start() {
+        scope.launch {
+            combine(store.profiles, store.settings) { _, _ -> Unit }.collect { refresh() }
+        }
+        refresh()
+    }
+
+    fun stop() {
+        handler.removeCallbacksAndMessages(null)
+        closeEditorWindow()
+        stopGame()
+        scope.cancel()
+    }
+
+    /** The settings page asks for the editor of a game it is about to bring to the front. */
+    fun requestEditor(packageName: String) {
+        pendingEditor = PendingEditor(packageName, SystemClock.uptimeMillis() + PENDING_MS)
+        refresh()
+    }
+
+    fun onWindowEvent() {
+        handler.removeCallbacks(refreshRunnable)
+        handler.postDelayed(refreshRunnable, EVENT_DEBOUNCE_MS)
+    }
+
+    private val refreshRunnable = Runnable { refresh() }
+
+    private fun isPollNeeded() = game != null || editor != null || pendingEditor != null ||
+        store.profiles.value.values.any { it.isEnabled }
+
+    private fun refresh() {
+        val window = tracker.findFocused()
+        openPendingEditor(window)
+        syncEditor(window)
+        syncGame(window)
+        handler.removeCallbacks(pollRunnable)
+        if (isPollNeeded()) handler.postDelayed(pollRunnable, POLL_MS)
+    }
+
+    private fun openPendingEditor(window: GameWindow?) {
+        val pending = pendingEditor ?: return
+        if (SystemClock.uptimeMillis() > pending.expiresAt) pendingEditor = null
+        if (window?.packageName != pending.packageName) return
+        pendingEditor = null
+        openEditor(window)
+    }
+
+    private fun syncEditor(window: GameWindow?) {
+        val open = editor ?: return
+        if (window == null) return
+        if (window.packageName != editorPackage) return closeEditor()
+        open.updateWindow(window)
+    }
+
+    private fun syncGame(window: GameWindow?) {
+        val profile = window?.let { store.findProfile(it.packageName) }?.takeIf { it.isEnabled }
+        if (window == null || profile == null || editor != null) return stopGame()
+        val current = game
+        val isSameGame = current != null && current.window.packageName == window.packageName && current.profile == profile
+        if (isSameGame) return current!!.updateWindow(window)
+        startGame(window, profile)
+    }
+
+    private fun startGame(window: GameWindow, profile: Profile) {
+        stopGame()
+        game = ActiveGame(window, profile)
+        updateHint()
+    }
+
+    private fun stopGame() {
+        val current = game ?: return
+        current.engine.releaseAll()
+        game = null
+        syncAim()
+        hint.hide()
+    }
+
+    private fun togglePause() {
+        val current = game ?: return
+        current.isPaused = !current.isPaused
+        current.engine.releaseAll()
+        syncAim()
+        updateHint()
+    }
+
+    private fun toggleEditor(window: GameWindow) {
+        if (editor != null) return closeEditor()
+        openEditor(window)
+    }
+
+    private fun openEditor(window: GameWindow) {
+        stopGame()
+        val profile = store.findProfile(window.packageName) ?: Profile(window.packageName, findLabel(window.packageName))
+        editorPackage = window.packageName
+        editor = EditorOverlay(service, window, profile, labels, ::saveFromEditor, ::closeEditor).also { it.show() }
+    }
+
+    private fun saveFromEditor(profile: Profile) {
+        store.saveProfile(profile.copy(isEnabled = true))
+        closeEditor()
+    }
+
+    private fun closeEditor() {
+        closeEditorWindow()
+        refresh()
+    }
+
+    private fun closeEditorWindow() {
+        editor?.dismiss()
+        editor = null
+        editorPackage = null
+    }
+
+    private fun findLabel(packageName: String): String = runCatching {
+        val packages = service.packageManager
+        packages.getApplicationLabel(packages.getApplicationInfo(packageName, PackageManager.ApplicationInfoFlags.of(0))).toString()
+    }.getOrDefault(packageName)
+
+    /** The mouse is consumed (and the pointer hidden) exactly while the aim is on and the mapping runs. */
+    private fun syncAim() {
+        val current = game
+        val wantsCapture = current != null && !current.isPaused && current.engine.isAimActive
+        if (wantsCapture == isCaptured) return
+        isCaptured = wantsCapture
+        service.setMouseConsumed(wantsCapture)
+        if (wantsCapture) pointer.capture(DISPLAY_ID) else pointer.restore(DISPLAY_ID)
+        handler.removeCallbacks(tickRunnable)
+        if (wantsCapture) handler.postDelayed(tickRunnable, TICK_MS)
+        updateHint()
+    }
+
+    private fun updateHint() {
+        val current = game ?: return
+        val settings = store.settings.value
+        val isHidden = !settings.isHintShown || current.window.packageName in dismissedHints
+        if (isHidden) return hint.hide()
+        val text = buildHintText(current, settings)
+        hint.show(current.window, text, isTouchable = !isCaptured) { dismissedHints.add(current.window.packageName) }
+    }
+
+    private fun buildHintText(current: ActiveGame, settings: KeymapperSettings): String {
+        val editorKeys = labels.ofHotkey(settings.editorHotkey)
+        return when {
+            current.isPaused -> service.getString(R.string.hint_paused, labels.ofHotkey(settings.pauseHotkey))
+            isCaptured -> service.getString(R.string.hint_aim, labels.ofKey(current.profile.aimToggleKey))
+            else -> service.getString(R.string.hint_on, editorKeys)
+        }
+    }
+
+    // Keys
+
+    fun onKeyEvent(event: KeyEvent): Boolean {
+        val isConsumed = keyRoutes.any { it(event) }
+        syncAim()
+        return isConsumed
+    }
+
+    private fun routeHotkey(event: KeyEvent): Boolean {
+        val code = event.keyCode
+        if (event.action == KeyEvent.ACTION_UP) return swallowedKeys.remove(code)
+        if (code in swallowedKeys) return true
+        val action = HOTKEY_ACTIONS.firstOrNull { (select, _) ->
+            select(store.settings.value).isMatching(code, event.metaState)
+        }?.second ?: return false
+        val window = tracker.findFocused() ?: return false
+        swallowedKeys.add(code)
+        action(this, window)
+        return true
+    }
+
+    private fun routeEditor(event: KeyEvent): Boolean {
+        val open = editor ?: return false
+        open.onKey(event)
+        return true
+    }
+
+    private fun routeGame(event: KeyEvent): Boolean {
+        val current = game?.takeUnless { it.isPaused } ?: return false
+        return current.engine.onKey(event.keyCode, event.action == KeyEvent.ACTION_DOWN)
+    }
+
+    // Mouse (only arrives while the service consumes it)
+
+    fun onMouseEvent(event: MotionEvent) {
+        val current = game?.takeUnless { it.isPaused } ?: return
+        MOUSE_ROUTES[event.actionMasked]?.invoke(current.engine, event)
+    }
+
+    private companion object {
+        const val DISPLAY_ID = 0
+        const val POLL_MS = 1000L
+        const val TICK_MS = 30L
+        const val EVENT_DEBOUNCE_MS = 120L
+        const val PENDING_MS = 20_000L
+
+        fun findSize(window: GameWindow) =
+            WindowSize(window.bounds.width().toFloat(), window.bounds.height().toFloat())
+
+        val HOTKEY_ACTIONS: List<Pair<(KeymapperSettings) -> Hotkey, (SessionController, GameWindow) -> Unit>> = listOf(
+            { s: KeymapperSettings -> s.editorHotkey } to { c: SessionController, w: GameWindow -> c.toggleEditor(w) },
+            { s: KeymapperSettings -> s.pauseHotkey } to { c: SessionController, _: GameWindow -> c.togglePause() },
+        )
+
+        val MOUSE_ROUTES: Map<Int, (KeyMapEngine, MotionEvent) -> Unit> = mapOf(
+            MotionEvent.ACTION_HOVER_MOVE to { engine, e -> engine.onMouseMove(e.getAxisValue(MotionEvent.AXIS_RELATIVE_X), e.getAxisValue(MotionEvent.AXIS_RELATIVE_Y)) },
+            MotionEvent.ACTION_MOVE to { engine, e -> engine.onMouseMove(e.getAxisValue(MotionEvent.AXIS_RELATIVE_X), e.getAxisValue(MotionEvent.AXIS_RELATIVE_Y)) },
+            MotionEvent.ACTION_BUTTON_PRESS to { engine, e -> engine.onMouseButton(e.actionButton, true) },
+            MotionEvent.ACTION_BUTTON_RELEASE to { engine, e -> engine.onMouseButton(e.actionButton, false) },
+        )
+    }
+}
