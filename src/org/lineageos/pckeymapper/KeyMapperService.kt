@@ -25,10 +25,12 @@ class KeyMapperService : AccessibilityService() {
         session?.onWindowEvent()
     }
 
-    override fun onKeyEvent(event: KeyEvent): Boolean = session?.onKeyEvent(event) ?: false
+    // A failure here must never hold back the keyboard: the key then goes to the game as usual.
+    override fun onKeyEvent(event: KeyEvent): Boolean =
+        runCatching { session?.onKeyEvent(event) }.getOrNull() ?: false
 
     override fun onMotionEvent(event: MotionEvent) {
-        session?.onMouseEvent(event)
+        runCatching { session?.onMouseEvent(event) }
     }
 
     override fun onInterrupt() = Unit
