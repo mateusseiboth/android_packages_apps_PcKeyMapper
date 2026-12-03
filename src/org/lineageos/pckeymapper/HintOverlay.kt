@@ -1,7 +1,6 @@
 package org.lineageos.pckeymapper
 
 import android.content.Context
-import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
 import android.os.Handler
@@ -51,12 +50,12 @@ class HintOverlay(private val context: Context) {
 
     private fun buildView(): LinearLayout {
         val text = TextView(context).apply {
-            setTextColor(Color.WHITE)
+            setTextColor(OverlayColors.TEXT)
             textSize = 13f
         }
         val close = TextView(context).apply {
             this.text = "×"
-            setTextColor(Color.WHITE)
+            setTextColor(OverlayColors.TEXT)
             textSize = 18f
             setPadding(dp(12), 0, dp(2), 0)
             setOnClickListener { dismiss() }
@@ -67,7 +66,7 @@ class HintOverlay(private val context: Context) {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(14), dp(6), dp(10), dp(6))
             background = GradientDrawable().apply {
-                setColor(Color.argb(200, 20, 20, 20))
+                setColor(OverlayColors.HINT_SCRIM)
                 cornerRadius = dp(16).toFloat()
             }
             addView(text)

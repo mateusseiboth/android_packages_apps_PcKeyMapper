@@ -94,6 +94,11 @@ need no overlay permission. The editor covers the display, never takes the focus
 keys reach the editor through the service) and is touchable; the hint is a small window that lets touches
 through while the mouse is captured.
 
+Colors: the settings screen follows the system theme (`KeyMapperTheme` wraps it in a `Surface`, so text outside
+a card also gets the scheme's content color). The overlays sit over a game, so they do not follow the theme:
+each piece of text is on its own dark scrim (toolbar, hint) or has a dark outline (control labels), and the
+editor's buttons use the dark device theme. The colors are in `OverlayColors`.
+
 ### Which game is in front, and where
 
 `ActivityTaskManager.getTasks` (`REAL_GET_TASKS`): the focused, visible standard task of the default

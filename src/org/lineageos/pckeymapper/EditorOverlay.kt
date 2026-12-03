@@ -41,7 +41,8 @@ class EditorOverlay(
     private val onClose: () -> Unit,
 ) {
     private val windowManager = context.getSystemService(WindowManager::class.java)
-    private val themed = ContextThemeWrapper(context, android.R.style.Theme_DeviceDefault_DayNight)
+    /** Always the dark device theme: the toolbar is a dark scrim over the game, its buttons must match it. */
+    private val themed = ContextThemeWrapper(context, android.R.style.Theme_DeviceDefault)
     private val density = context.resources.displayMetrics.density
     private var profile = initial
     private var selectedId: String? = null
@@ -55,7 +56,7 @@ class EditorOverlay(
 
     fun show() {
         val canvas = EditorCanvas(themed)
-        status = TextView(themed).apply { setTextColor(Color.WHITE); textSize = 13f }
+        status = TextView(themed).apply { setTextColor(OverlayColors.TEXT); textSize = 13f }
         val frame = FrameLayout(themed).apply {
             addView(canvas, FrameLayout.LayoutParams(-1, -1))
             addView(buildToolbar(), buildToolbarParams())
@@ -189,7 +190,7 @@ class EditorOverlay(
         )
         return LinearLayout(themed).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.argb(210, 20, 20, 20))
+            setBackgroundColor(OverlayColors.SCRIM)
             setPadding(dp(8), dp(6), dp(8), dp(6))
             rows.forEach { addView(buildRow(it)) }
             addView(status)
@@ -237,7 +238,8 @@ class EditorOverlay(
         private val fill = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
         private val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = dp(2).toFloat() }
         private val text = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Color.WHITE
+            color = OverlayColors.TEXT
+            setShadowLayer(dp(OverlayColors.TEXT_OUTLINE_RADIUS_DP).toFloat(), 0f, 0f, OverlayColors.TEXT_OUTLINE)
             textSize = dp(14).toFloat()
             textAlign = Paint.Align.CENTER
         }
