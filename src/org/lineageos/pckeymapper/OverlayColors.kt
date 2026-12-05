@@ -1,5 +1,6 @@
 package org.lineageos.pckeymapper
 
+import android.content.Context
 import android.graphics.Color
 
 /**
@@ -12,4 +13,14 @@ object OverlayColors {
     val TEXT: Int = Color.WHITE
     val TEXT_OUTLINE: Int = Color.argb(230, 0, 0, 0)
     const val TEXT_OUTLINE_RADIUS_DP = 3
+
+    /** The editor's toolbar: a hairline edge, quiet button fills and their press ripple, all light on the scrim. */
+    val OUTLINE: Int = Color.argb(48, 255, 255, 255)
+    val BUTTON: Int = Color.argb(34, 255, 255, 255)
+    val RIPPLE: Int = Color.argb(70, 255, 255, 255)
+
+    /** The wallpaper's accent, light enough for the dark scrim: Save and the selected control. */
+    fun accent(context: Context): Int = context.getColor(android.R.color.system_accent1_200)
+
+    fun onAccent(context: Context): Int = context.getColor(android.R.color.system_accent1_900)
 }

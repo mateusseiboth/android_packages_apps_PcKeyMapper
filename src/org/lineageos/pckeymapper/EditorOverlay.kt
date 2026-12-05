@@ -1,18 +1,21 @@
 package org.lineageos.pckeymapper
 
 import android.content.Context
+import android.content.res.ColorStateList
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.PixelFormat
 import android.graphics.RectF
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.view.ContextThemeWrapper
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
-import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
@@ -174,41 +177,61 @@ class EditorOverlay(
     private fun buildToolbar(): LinearLayout {
         val rows = listOf(
             listOf(
-                R.string.editor_add_tap to { addControl(TapControl.KIND) },
-                R.string.editor_add_joystick to { addControl(JoystickControl.KIND) },
-                R.string.editor_add_aim to { addControl(AimControl.KIND) },
-                R.string.editor_assign to ::startAssigning,
-                R.string.editor_delete to ::deleteSelected,
+                ToolAction(R.string.editor_add_tap, ToolStyle.PLAIN) { addControl(TapControl.KIND) },
+                ToolAction(R.string.editor_add_joystick, ToolStyle.PLAIN) { addControl(JoystickControl.KIND) },
+                ToolAction(R.string.editor_add_aim, ToolStyle.PLAIN) { addControl(AimControl.KIND) },
+                ToolAction(R.string.editor_assign, ToolStyle.PLAIN, ::startAssigning),
+                ToolAction(R.string.editor_delete, ToolStyle.PLAIN, ::deleteSelected),
             ),
             listOf(
-                R.string.editor_aim_key to ::startAimKey,
-                R.string.editor_sensitivity_down to { changeSensitivity(-SENSITIVITY_STEP) },
-                R.string.editor_sensitivity_up to { changeSensitivity(SENSITIVITY_STEP) },
-                R.string.editor_save to { onSave(profile) },
-                R.string.editor_close to { onClose() },
+                ToolAction(R.string.editor_aim_key, ToolStyle.PLAIN, ::startAimKey),
+                ToolAction(R.string.editor_sensitivity_down, ToolStyle.PLAIN) { changeSensitivity(-SENSITIVITY_STEP) },
+                ToolAction(R.string.editor_sensitivity_up, ToolStyle.PLAIN) { changeSensitivity(SENSITIVITY_STEP) },
+                ToolAction(R.string.editor_save, ToolStyle.ACCENT) { onSave(profile) },
+                ToolAction(R.string.editor_close, ToolStyle.PLAIN) { onClose() },
             ),
         )
         return LinearLayout(themed).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(OverlayColors.SCRIM)
-            setPadding(dp(8), dp(6), dp(8), dp(6))
-            rows.forEach { addView(buildRow(it)) }
+            background = GradientDrawable().apply {
+                setColor(OverlayColors.SCRIM)
+                cornerRadius = dp(TOOLBAR_RADIUS_DP).toFloat()
+                setStroke(dp(1), OverlayColors.OUTLINE)
+            }
+            elevation = dp(6).toFloat()
+            setPadding(dp(10), dp(10), dp(10), dp(10))
+            rows.forEach { addView(buildRow(it), LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = dp(6) }) }
+            status.setPadding(dp(6), dp(2), dp(6), 0)
             addView(status)
         }
     }
 
-    private fun buildRow(actions: List<Pair<Int, () -> Unit>>): LinearLayout =
+    private fun buildRow(actions: List<ToolAction>): LinearLayout =
         LinearLayout(themed).apply {
             orientation = LinearLayout.HORIZONTAL
-            actions.forEach { (label, action) ->
-                addView(Button(themed).apply {
-                    setText(label)
-                    isAllCaps = false
-                    textSize = 12f
-                    setOnClickListener { action() }
-                })
+            actions.forEach { action ->
+                addView(buildButton(action), LinearLayout.LayoutParams(-2, -2).apply { marginEnd = dp(6) })
             }
         }
+
+    /** A pill button: a quiet tone on the scrim, or the accent for Save. */
+    private fun buildButton(action: ToolAction): TextView {
+        val colors = BUTTON_COLORS.getValue(action.style)(context)
+        val shape = GradientDrawable().apply {
+            setColor(colors.first)
+            cornerRadius = dp(PILL_RADIUS_DP).toFloat()
+        }
+        return TextView(themed).apply {
+            setText(action.label)
+            setTextColor(colors.second)
+            textSize = 13f
+            typeface = Typeface.create(Typeface.DEFAULT, MEDIUM_WEIGHT, false)
+            gravity = Gravity.CENTER
+            setPadding(dp(14), dp(8), dp(14), dp(8))
+            background = RippleDrawable(ColorStateList.valueOf(OverlayColors.RIPPLE), shape, null)
+            setOnClickListener { action.onClick() }
+        }
+    }
 
     private fun buildToolbarParams() = FrameLayout.LayoutParams(-2, -2).apply {
         gravity = Gravity.TOP or Gravity.START
@@ -259,13 +282,14 @@ class EditorOverlay(
         private fun drawControl(canvas: Canvas, control: Control, size: WindowSize) {
             val bounds = toScreen(control.findBounds(size))
             val isSelected = control.id == selectedId
-            fill.color = Color.argb(if (isSelected) 120 else 80, 30, 144, 255)
-            stroke.color = if (isSelected) Color.YELLOW else Color.WHITE
+            val accent = OverlayColors.accent(context)
+            fill.color = Color.argb(if (isSelected) 130 else 80, Color.red(accent), Color.green(accent), Color.blue(accent))
+            stroke.color = if (isSelected) accent else OverlayColors.TEXT
             val shape = SHAPES.getValue(control.kind)
             shape(canvas, bounds, fill)
             shape(canvas, bounds, stroke)
             drawLabels(canvas, control, bounds)
-            if (isSelected) canvas.drawCircle(bounds.right, bounds.bottom, dp(HANDLE_DP).toFloat(), fill.also { it.color = Color.YELLOW })
+            if (isSelected) canvas.drawCircle(bounds.right, bounds.bottom, dp(HANDLE_DP).toFloat(), fill.also { it.color = OverlayColors.accent(context) })
         }
 
         private fun drawLabels(canvas: Canvas, control: Control, bounds: RectF) {
@@ -341,9 +365,23 @@ class EditorOverlay(
 
     private data class LabelAt(val text: String, val x: Float, val y: Float)
 
+    /** The look of a toolbar button. */
+    private enum class ToolStyle { PLAIN, ACCENT }
+
+    private class ToolAction(val label: Int, val style: ToolStyle, val onClick: () -> Unit)
+
     private companion object {
         const val HANDLE_DP = 8
         const val SENSITIVITY_STEP = 0.1f
+        const val TOOLBAR_RADIUS_DP = 20
+        const val PILL_RADIUS_DP = 18
+        const val MEDIUM_WEIGHT = 500
+
+        /** Fill and text of each button style. */
+        val BUTTON_COLORS: Map<ToolStyle, (Context) -> Pair<Int, Int>> = mapOf(
+            ToolStyle.PLAIN to { _ -> OverlayColors.BUTTON to OverlayColors.TEXT },
+            ToolStyle.ACCENT to { ctx -> OverlayColors.accent(ctx) to OverlayColors.onAccent(ctx) },
+        )
 
         val SLOT_NAMES: Map<String, Int> = mapOf(
             TapControl.SLOT_KEY to R.string.slot_key,

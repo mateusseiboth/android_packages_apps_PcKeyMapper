@@ -38,6 +38,7 @@
     <string name="hint_aim">Aiming. Press %1$s to use the mouse.</string>
     <string name="hint_paused">Key mapping paused. Press %1$s to resume.</string>
 
+    <string name="page_subtitle">Play touch games with the keyboard and mouse.</string>
     <string name="service_title">Key mapping</string>
     <string name="service_on">On. Games with a profile start by themselves.</string>
     <string name="service_off">Off. Turn it on to use keys and mouse in games.</string>

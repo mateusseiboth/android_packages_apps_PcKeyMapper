@@ -38,6 +38,7 @@
     <string name="hint_aim">Mirando. Pressione %1$s para usar o mouse.</string>
     <string name="hint_paused">Mapeamento pausado. Pressione %1$s para retomar.</string>
 
+    <string name="page_subtitle">Use teclado e mouse em jogos de toque.</string>
     <string name="service_title">Mapeamento de teclas</string>
     <string name="service_on">Ligado. Jogos com perfil começam sozinhos.</string>
     <string name="service_off">Desligado. Ligue para usar teclado e mouse nos jogos.</string>

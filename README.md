@@ -26,7 +26,8 @@ overlays. The mapping rules live in `core/` (plain Kotlin, no Android) and `src/
 - **Hint** at the top of the game window: which mode is on and how to open the editor. It fades by itself
   and has a close button; it can be turned off in the settings.
 - **Settings** (the app): the list of games with a profile, on/off, sensitivity, the shortcuts, export and
-  import of a profile as a `.keymap.json` file.
+  import of a profile as a `.keymap.json` file. On a wide window the mapping switch and the shortcuts sit in
+  a column on the left and the games are cards in a grid on the right, with each game's icon.
 
 Shortcuts (changeable in the settings): `Ctrl + Shift + K` opens or closes the editor, `Ctrl + Shift + M`
 pauses or resumes the mapping of the game in front. The shortcut keys never reach the game.
