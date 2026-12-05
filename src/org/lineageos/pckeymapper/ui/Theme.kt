@@ -25,6 +25,6 @@ private val SCHEMES: Map<Boolean, (Context) -> ColorScheme> = mapOf(
 fun KeyMapperTheme(content: @Composable () -> Unit) {
     val scheme = SCHEMES.getValue(isSystemInDarkTheme())(LocalContext.current)
     MaterialTheme(colorScheme = scheme) {
-        Surface(Modifier.fillMaxSize(), color = scheme.background, contentColor = scheme.onBackground, content = content)
+        Surface(Modifier.fillMaxSize(), color = scheme.surfaceContainer, contentColor = scheme.onSurface, content = content)
     }
 }

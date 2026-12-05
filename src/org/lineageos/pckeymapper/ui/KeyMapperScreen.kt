@@ -1,6 +1,27 @@
 package org.lineageos.pckeymapper.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.SportsEsports
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -57,19 +78,22 @@ fun KeyMapperScreen(
     var isAdding by remember { mutableStateOf(false) }
     var changing by remember { mutableStateOf<HotkeySlot?>(null) }
 
-    LazyColumn(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-        contentPadding = PaddingValues(bottom = 24.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        item { Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(top = 24.dp)) }
-        item { ServiceCard(isServiceOn, onServiceChange) }
-        item { HotkeysCard(settings, labels, onChange = { changing = it }, onHintChange = { store.saveSettings(settings.copy(isHintShown = it)) }) }
-        item { GamesHeader(onAdd = { isAdding = true }, onImport = onImport) }
-        items(profiles.values.sortedBy { it.label.lowercase() }, key = { it.packageName }) { profile ->
-            GameCard(profile, onEdit, onExport, store)
+    // A centered column: on a wide window the cards keep a readable width.
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+        LazyColumn(
+            modifier = Modifier.widthIn(max = CONTENT_MAX_WIDTH).fillMaxSize().padding(horizontal = 16.dp),
+            contentPadding = PaddingValues(bottom = 24.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            item { Text(stringResource(R.string.app_name), style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(start = 4.dp, top = 24.dp)) }
+            item { ServiceCard(isServiceOn, onServiceChange) }
+            item { HotkeysCard(settings, labels, onChange = { changing = it }, onHintChange = { store.saveSettings(settings.copy(isHintShown = it)) }) }
+            item { GamesHeader(onAdd = { isAdding = true }, onImport = onImport) }
+            items(profiles.values.sortedBy { it.label.lowercase() }, key = { it.packageName }) { profile ->
+                GameCard(profile, onEdit, onExport, store)
+            }
+            if (profiles.isEmpty()) item { EmptyGames() }
         }
-        if (profiles.isEmpty()) item { Text(stringResource(R.string.games_empty), style = MaterialTheme.typography.bodyMedium) }
     }
 
     if (isAdding) {
@@ -91,13 +115,45 @@ private val HOTKEY_SETTERS: Map<HotkeySlot, (KeymapperSettings, Hotkey) -> Keyma
     HotkeySlot.PAUSE to { s, h -> s.copy(pauseHotkey = h) },
 )
 
+private val CONTENT_MAX_WIDTH = 760.dp
+private val CARD_SHAPE = RoundedCornerShape(16.dp)
+
+/** The page's card: a rounded surface on the container background, as in Files. */
+@Composable
+private fun PanelCard(content: @Composable () -> Unit) {
+    Card(Modifier.fillMaxWidth(), shape = CARD_SHAPE, colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)) {
+        content()
+    }
+}
+
+@Composable
+private fun RoundIcon(icon: ImageVector, modifier: Modifier = Modifier) {
+    Box(
+        modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.secondaryContainer),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onSecondaryContainer, modifier = Modifier.size(22.dp))
+    }
+}
+
+@Composable
+private fun EmptyGames() {
+    Column(Modifier.fillMaxWidth().padding(vertical = 32.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        Icon(Icons.Filled.SportsEsports, contentDescription = null, tint = MaterialTheme.colorScheme.outline, modifier = Modifier.size(72.dp))
+        Spacer(Modifier.height(12.dp))
+        Text(stringResource(R.string.games_empty), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
 @Composable
 private fun ServiceCard(isOn: Boolean, onChange: (Boolean) -> Unit) {
-    Card(Modifier.fillMaxWidth()) {
+    PanelCard {
         Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            RoundIcon(Icons.Filled.SportsEsports)
+            Spacer(Modifier.width(16.dp))
             Column(Modifier.weight(1f)) {
                 Text(stringResource(R.string.service_title), style = MaterialTheme.typography.titleMedium)
-                Text(stringResource(if (isOn) R.string.service_on else R.string.service_off), style = MaterialTheme.typography.bodyMedium)
+                Text(stringResource(if (isOn) R.string.service_on else R.string.service_off), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Switch(checked = isOn, onCheckedChange = onChange)
         }
@@ -111,8 +167,8 @@ private fun HotkeysCard(
     onChange: (HotkeySlot) -> Unit,
     onHintChange: (Boolean) -> Unit,
 ) {
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    PanelCard {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(stringResource(R.string.hotkeys_title), style = MaterialTheme.typography.titleMedium)
             HotkeyRow(R.string.hotkey_editor, labels.ofHotkey(settings.editorHotkey)) { onChange(HotkeySlot.EDITOR) }
             HotkeyRow(R.string.hotkey_pause, labels.ofHotkey(settings.pauseHotkey)) { onChange(HotkeySlot.PAUSE) }
@@ -131,16 +187,20 @@ private fun HotkeyRow(title: Int, value: String, onChange: () -> Unit) {
             Text(stringResource(title))
             Text(value, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
         }
-        OutlinedButton(onClick = onChange) { Text(stringResource(R.string.change)) }
+        FilledTonalButton(onClick = onChange) { Text(stringResource(R.string.change)) }
     }
 }
 
 @Composable
 private fun GamesHeader(onAdd: () -> Unit, onImport: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text(stringResource(R.string.games_title), style = MaterialTheme.typography.titleLarge)
+        Text(stringResource(R.string.games_title), style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(start = 4.dp, top = 8.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = onAdd) { Text(stringResource(R.string.add_game)) }
+            Button(onClick = onAdd) {
+                Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(stringResource(R.string.add_game))
+            }
             OutlinedButton(onClick = onImport) { Text(stringResource(R.string.import_profile)) }
         }
     }
@@ -149,12 +209,19 @@ private fun GamesHeader(onAdd: () -> Unit, onImport: () -> Unit) {
 @Composable
 private fun GameCard(profile: Profile, onEdit: (Profile) -> Unit, onExport: (String) -> Unit, store: KeyMapperStore) {
     var isDeleting by remember { mutableStateOf(false) }
-    Card(Modifier.fillMaxWidth()) {
+    PanelCard {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primaryContainer),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(profile.label.take(1).uppercase(), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                }
+                Spacer(Modifier.width(16.dp))
                 Column(Modifier.weight(1f)) {
                     Text(profile.label, style = MaterialTheme.typography.titleMedium)
-                    Text(profile.packageName, style = MaterialTheme.typography.bodySmall)
+                    Text(profile.packageName, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Switch(checked = profile.isEnabled, onCheckedChange = { store.saveProfile(profile.copy(isEnabled = it)) })
             }
@@ -168,9 +235,9 @@ private fun GameCard(profile: Profile, onEdit: (Profile) -> Unit, onExport: (Str
                 valueRange = Profile.MIN_SENSITIVITY..Profile.MAX_SENSITIVITY,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                TextButton(onClick = { onEdit(profile) }) { Text(stringResource(R.string.edit_layout)) }
-                TextButton(onClick = { onExport(profile.packageName) }) { Text(stringResource(R.string.export_profile)) }
-                TextButton(onClick = { isDeleting = true }) { Text(stringResource(R.string.delete)) }
+                ActionButton(Icons.Filled.Edit, R.string.edit_layout) { onEdit(profile) }
+                ActionButton(Icons.Filled.Share, R.string.export_profile) { onExport(profile.packageName) }
+                ActionButton(Icons.Filled.Delete, R.string.delete) { isDeleting = true }
             }
         }
     }
@@ -185,6 +252,15 @@ private fun GameCard(profile: Profile, onEdit: (Profile) -> Unit, onExport: (Str
             },
             dismissButton = { TextButton(onClick = { isDeleting = false }) { Text(stringResource(R.string.cancel)) } },
         )
+    }
+}
+
+@Composable
+private fun ActionButton(icon: ImageVector, text: Int, onClick: () -> Unit) {
+    TextButton(onClick = onClick) {
+        Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(stringResource(text))
     }
 }
 
