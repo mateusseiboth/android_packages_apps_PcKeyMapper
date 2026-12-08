@@ -7,6 +7,8 @@ data class Profile(
     val isEnabled: Boolean = true,
     val sensitivity: Float = 1f,
     val aimToggleKey: Int = KeyCodes.F1,
+    /** The game is told there is no physical keyboard or mouse while the mapping runs. */
+    val isInputHidden: Boolean = false,
     val controls: List<Control> = emptyList(),
 ) {
     fun withControl(control: Control): Profile =

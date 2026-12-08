@@ -270,23 +270,40 @@ class KeyMapEngine(
         handlers.forEach { it.onMouseMove(dx, dy) }
     }
 
+    /** The mouse as one finger (outside aim): x and y are fractions of the window. Ignored while aiming. */
+    fun mouseTouchDown(x: Float, y: Float) {
+        if (aimActive) return
+        surface.down(MOUSE_TOUCH_ID, x.coerceIn(0f, 1f), y.coerceIn(0f, 1f))
+    }
+
+    fun mouseTouchMove(x: Float, y: Float) = surface.move(MOUSE_TOUCH_ID, x.coerceIn(0f, 1f), y.coerceIn(0f, 1f))
+
+    fun mouseTouchUp() = surface.up(MOUSE_TOUCH_ID)
+
+    val isMouseTouching: Boolean get() = surface.isDown(MOUSE_TOUCH_ID)
+
     fun onTick(now: Long) = handlers.forEach { it.onTick(now) }
 
     fun setAimActive(active: Boolean) {
         if (aimActive == active) return
         aimActive = active
+        if (active) mouseTouchUp()
         held.removeAll { it is Binding.Mouse }
         handlers.forEach { it.onAimChanged() }
     }
 
     fun releaseAll() {
         handlers.forEach { it.releaseAll() }
+        mouseTouchUp()
         held.clear()
         aimActive = false
     }
 
-    private companion object {
+    companion object {
+        /** Beyond the ids of the pool, so the mouse finger never takes one of a mapped key. */
+        const val MOUSE_TOUCH_ID = 20
+
         // Stands for the aim toggle key in the held set (key code 0 is never a real key).
-        val AIM_KEY = Binding.Key(KeyCodes.NONE)
+        private val AIM_KEY = Binding.Key(KeyCodes.NONE)
     }
 }

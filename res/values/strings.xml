@@ -57,6 +57,7 @@
     <string name="import_profile">Import profile</string>
     <string name="export_profile">Export</string>
     <string name="edit_layout">Edit layout</string>
+    <string name="hide_input">Hide keyboard and mouse from this game</string>
     <string name="sensitivity_value">Sensitivity %1$s</string>
     <string name="delete">Delete</string>
     <string name="delete_title">Delete the profile of %1$s?</string>

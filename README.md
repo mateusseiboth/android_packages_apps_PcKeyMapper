@@ -25,6 +25,14 @@ overlays. The mapping rules live in `core/` (plain Kotlin, no Android) and `src/
   - Several fingers at once with stable pointer ids: moving with the joystick while aiming and firing.
 - **Hint** at the top of the game window: which mode is on and how to open the editor. It fades by itself
   and has a close button; it can be turned off in the settings.
+- **Hide keyboard and mouse from this game** (switch on the game card, off by default, `hideInput` in the
+  profile file): some games detect a physical keyboard and mouse and switch to their own controls. With it
+  on, while the mapping runs, the game is told there is no keyboard or mouse and none of their events reach
+  it (the system keys, Meta, Alt, volume and power, still work). Touches, aiming and the shortcuts keep
+  working, and outside aim the mouse is turned into touches at the pointer (left button, drag and wheel), so
+  menus still work. It ends on pause, in the editor and when the game leaves the front. The app writes the
+  secure setting `pc_keymapper_hide_uid` (the game's uid); `PcTabletModeController` and the input dispatcher
+  read it. Without the matching system change the switch does nothing.
 - **Settings** (the app): the list of games with a profile, on/off, sensitivity, the shortcuts, export and
   import of a profile as a `.keymap.json` file. On a wide window the mapping switch and the shortcuts sit in
   a column on the left and the games are cards in a grid on the right, with each game's icon.
@@ -123,7 +131,7 @@ core/src/.../core/   Keys (key codes, hotkeys, bindings), Geometry, Control (tap
                      Engine (touch surface, pointer ids, handlers, KeyMapEngine), Profile,
                      MiniJson, ProfileCodec (profile and settings files)
 src/.../             KeyMapperService (accessibility service), SessionController (what runs now),
-                     TouchInjector, PointerControl, GameWindowTracker, KeyMapperStore, ServiceEnabler,
+                     TouchInjector, PointerControl, InputHider, GameWindowTracker, KeyMapperStore, ServiceEnabler,
                      EditorOverlay, HintOverlay, BindingLabels, MainActivity, ui/ (Compose settings)
 etc/                 privapp permissions
 tools/typecheck.sh   compiles core and src on the host, no Android build
@@ -138,8 +146,9 @@ the androidx jars and the framework jar of an earlier build (`out/soong/.interme
 ## Limits
 
 - Needs the accessibility service on. Some games or anti-cheat checks look at it.
-- One display (the default one). The mouse wheel is not mapped.
+- One display (the default one). The mouse wheel is not mapped (except as a swipe with the mouse hidden).
 - Injected touches go to whatever is under the finger: a window of another app over the game would get them.
+- With the keyboard and mouse hidden, the mouse turns into one finger outside aim: left button = touch (click = tap, drag = swipe), wheel = a short swipe at the pointer. The other buttons do nothing outside aim.
 - The pointer is hidden only with the frameworks/base commit; without it the cursor stays visible.
 - While aiming, a real touchscreen still reaches the game; the keyboard mapped keys do not.
 - Written without access to a device build: see CLAUDE.md for what has not been run.

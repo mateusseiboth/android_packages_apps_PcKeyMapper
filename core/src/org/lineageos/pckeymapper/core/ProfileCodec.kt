@@ -97,6 +97,7 @@ object ProfileCodec {
             "enabled" to profile.isEnabled,
             "sensitivity" to profile.sensitivity,
             "aimToggleKey" to profile.aimToggleKey,
+            "hideInput" to profile.isInputHidden,
             "controls" to profile.controls.map(::encodeControl),
         ),
     )
@@ -118,6 +119,7 @@ object ProfileCodec {
                 (root["sensitivity"] as? Number)?.toFloat() ?: 1f, Profile.MIN_SENSITIVITY, Profile.MAX_SENSITIVITY,
             ),
             aimToggleKey = (root["aimToggleKey"] as? Number)?.toInt() ?: KeyCodes.F1,
+            isInputHidden = (root["hideInput"] as? Boolean) ?: false,
             controls = rawControls.mapNotNull(::decodeControl).distinctBy { it.id },
         )
     }

@@ -36,6 +36,7 @@ import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.EditNote
 import androidx.compose.material.icons.outlined.FileOpen
+import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.Lightbulb
 import androidx.compose.material.icons.outlined.PauseCircle
 import androidx.compose.material.icons.outlined.Share
@@ -332,6 +333,17 @@ private fun GameCard(profile: Profile, modifier: Modifier, onEdit: (Profile) -> 
             onValueChange = { store.saveProfile(profile.copy(sensitivity = (Math.round(it * 10f) / 10f))) },
             valueRange = Profile.MIN_SENSITIVITY..Profile.MAX_SENSITIVITY,
         )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Outlined.Keyboard, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(8.dp))
+            Text(
+                stringResource(R.string.hide_input),
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            Switch(checked = profile.isInputHidden, onCheckedChange = { store.saveProfile(profile.copy(isInputHidden = it)) })
+        }
         Spacer(Modifier.height(4.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             FilledTonalButton(onClick = { onEdit(profile) }) {
