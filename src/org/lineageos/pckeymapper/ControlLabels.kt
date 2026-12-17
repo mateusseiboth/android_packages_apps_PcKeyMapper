@@ -38,20 +38,31 @@ object ControlLabels {
     private val LAYOUTS: Map<String, (Control, LabelSpace) -> List<LabelAt>> = mapOf(
         TapControl.KIND to { control, space -> layoutTap(control as TapControl, space) },
         JoystickControl.KIND to { control, space -> layoutJoystick(control as JoystickControl, space) },
-        AimControl.KIND to { control, space ->
-            val aim = control as AimControl
-            val label = space.context.getString(R.string.editor_aim_label, aim.sensitivity, aim.sensitivityY)
-            listOfNotNull(
-                LabelAt(label, space.bounds.centerX(), space.bounds.centerY(), cap = null),
-                stickAt(space, aim.stick, space.bounds.centerX(), space.bounds.top + 24f),
-            )
-        },
+        AimControl.KIND to { control, space -> layoutAim(control as AimControl, space) },
         SkillControl.KIND to { control, space -> layoutSkill(control as SkillControl, space) },
         FreeLookControl.KIND to { control, space -> layoutFreeLook(control as FreeLookControl, space) },
         ScrollControl.KIND to { control, space -> layoutScroll(control as ScrollControl, space) },
         SwipeControl.KIND to { control, space -> layoutSwipe(control as SwipeControl, space) },
         PinchControl.KIND to { control, space -> layoutPinch(control as PinchControl, space) },
     )
+
+    /**
+     * The sensitivity in the middle and the key that frees the mouse under it (editor only), the stick at the top, and
+     * the fire key on the fire point (also a cap over the game).
+     */
+    private fun layoutAim(aim: AimControl, space: LabelSpace): List<LabelAt> {
+        val r = space.bounds
+        val label = space.context.getString(R.string.editor_aim_label, aim.sensitivity, aim.sensitivityY)
+        val release = space.context.getString(R.string.label_release, space.labels.of(aim.releaseKey))
+        val fireAt = aim.firePoint?.let { (x, y) -> space.place(x, y) }
+        val fireName = space.context.getString(R.string.label_fire)
+        return listOfNotNull(
+            LabelAt(label, r.centerX(), r.centerY(), cap = null),
+            LabelAt(release, r.centerX(), r.centerY() + 24f, cap = null).takeIf { aim.releaseKey != null },
+            stickAt(space, aim.stick, r.centerX(), r.top + 24f),
+            fireAt?.let { keyAt(space.labels, aim.fire, it.x, it.y + 8f).let { l -> l.copy(text = fireName + " " + l.text) } },
+        )
+    }
 
     /** The skill key on the button, the cancel key under it; a dot for the center and the cancel button. */
     private fun layoutSkill(skill: SkillControl, space: LabelSpace): List<LabelAt> {

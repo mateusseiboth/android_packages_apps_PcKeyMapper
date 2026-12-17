@@ -38,13 +38,19 @@
     <string name="editor_add_skill">Habilidade</string>
     <string name="slot_skill">a habilidade</string>
     <string name="slot_skill_cancel">cancelar a habilidade (opcional)</string>
+    <string name="slot_fire">atirar (tecla ou botão do mouse)</string>
+    <string name="slot_release">soltar o mouse</string>
     <string name="editor_skill_center">Ponto central</string>
     <string name="editor_skill_cancel">Ponto de cancelar</string>
     <string name="editor_skill_no_cancel">Sem ponto de cancelar</string>
+    <string name="editor_fire_point">Ponto de tiro</string>
+    <string name="editor_no_fire_point">Sem ponto de tiro</string>
     <string name="editor_click_point">Clique no lugar do jogo. Esc cancela.</string>
     <string name="editor_skill_status">Habilidade. O ponteiro arrasta o dedo até %1$d%% da janela a partir do ponto central. Use Passo - e Passo + para mudar.</string>
     <string name="label_center">Centro</string>
     <string name="label_cancel">Cancelar</string>
+    <string name="label_fire">Tiro</string>
+    <string name="label_release">Soltar mouse: %1$s</string>
     <string name="editor_assign">Definir tecla</string>
     <string name="editor_delete">Excluir</string>
     <string name="editor_aim_key">Tecla da mira</string>
@@ -57,14 +63,14 @@
     <string name="editor_press_aim_key">Pressione a tecla que liga e desliga a mira.</string>
     <string name="editor_aim_sensitivity">Sensibilidade da mira x%1$.1f, y%2$.1f. Use Eixo, Sens - e Sens + para mudar.</string>
     <string name="editor_aim_label">Mira x%1$.1f / y%2$.1f</string>
+    <string name="editor_aim_status">Sensibilidade da mira x%1$.1f, y%2$.1f. Tiro: %3$s. Soltar mouse: %4$s. Use Definir tecla para as teclas e Ponto de tiro para marcar o botão de tiro.</string>
+    <string name="editor_aim_fire_unset">desligado, sem ponto de tiro</string>
     <string name="editor_axis_both">Eixo: X e Y</string>
     <string name="editor_axis_x">Eixo: X</string>
     <string name="editor_axis_y">Eixo: Y</string>
     <string name="editor_repeat_off">Repetir: desligado</string>
     <string name="editor_repeat_ms">Repetir: %1$d ms</string>
     <string name="editor_repeat_tag">a cada %1$d ms</string>
-    <string name="editor_drag_aim_on">Arrastar para mirar: ligado</string>
-    <string name="editor_drag_aim_off">Arrastar para mirar: desligado</string>
     <string name="editor_step_down">Passo -</string>
     <string name="editor_step_up">Passo +</string>
     <string name="editor_direction_vertical">Direção: vertical</string>
@@ -92,6 +98,8 @@
 
     <string name="hint_on">Mapeamento ligado. %1$s abre o editor.</string>
     <string name="hint_aim">Mirando. Pressione %1$s para usar o mouse.</string>
+    <string name="hint_aim_release">Mirando. Pressione %1$s ou %2$s para usar o mouse.</string>
+    <string name="hint_aim_suspended">Mouse solto. Pressione %1$s para voltar a mirar.</string>
     <string name="hint_paused">Mapeamento pausado. Pressione %1$s para retomar.</string>
 
     <string name="page_subtitle">Use teclado e mouse em jogos de toque.</string>

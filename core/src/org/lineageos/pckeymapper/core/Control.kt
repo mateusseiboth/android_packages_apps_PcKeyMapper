@@ -23,6 +23,9 @@ sealed interface Control {
     /** Points the editor sets by a click on the game (apart from the slots), like the center of a skill cast. */
     val pointSlots: List<String> get() = emptyList()
 
+    /** The slots that also take a mouse button (the editor takes a click for them). */
+    val mouseSlots: List<String> get() = emptyList()
+
     fun withPoint(slot: String, x: Float?, y: Float?): Control = this
 
     fun createHandler(env: EngineEnv): ControlHandler
@@ -47,17 +50,11 @@ data class TapControl(
     val binding: Binding? = null,
     /** While the key is held, the finger goes down and up at this interval. 0 is a single tap. */
     val repeatMs: Int = 0,
-    /**
-     * While it is held during the aim, the mouse drags this finger instead of the aim's (a drag shot: the game turns
-     * the camera from the finger on its fire button). Null follows the binding: on for a mouse button, off otherwise.
-     */
-    val dragAim: Boolean? = null,
 ) : Control {
     override val kind = KIND
     override val slots = listOf(SLOT_KEY)
+    override val mouseSlots = listOf(SLOT_KEY)
     override val isTimed: Boolean get() = repeatMs > 0
-
-    val isDraggingAim: Boolean get() = dragAim ?: (binding is Binding.Mouse)
 
     override fun createHandler(env: EngineEnv): ControlHandler = TapHandler(this, env)
 
@@ -79,9 +76,6 @@ data class TapControl(
         const val DEFAULT_RADIUS = 0.05f
         const val MAX_REPEAT_MS = 1000
         val REPEAT_STEPS_MS = listOf(0, 50, 100, 200)
-
-        /** How far a drag shot may take the finger from the button, as a fraction of the window's short side. */
-        const val DRAG_REACH = 0.5f
     }
 }
 
@@ -150,7 +144,12 @@ interface Sensitive {
     fun withSensitivity(x: Float, y: Float): Control
 }
 
-/** The camera: mouse movement drags a finger inside this region. */
+/**
+ * The camera: mouse movement drags a finger inside this region. Like BlueStacks' "Aim, Pan and Shoot", the same
+ * control fires: [fire] (left click by default) puts a second finger down at the fire point ([fireX], [fireY]) and
+ * keeps it there, still, while held, and the camera finger keeps following the mouse. [releaseKey] (X by default)
+ * frees the mouse for a moment and brings the aim back.
+ */
 data class AimControl(
     override val id: String,
     val left: Float,
@@ -161,11 +160,22 @@ data class AimControl(
     override val sensitivityY: Float = sensitivity,
     /** An analog stick that turns the camera: the deflection is the speed. */
     val stick: Binding.Stick? = null,
+    /** The game's fire button, or null when this aim does not fire. */
+    val fireX: Float? = null,
+    val fireY: Float? = null,
+    val fire: Binding? = DEFAULT_FIRE,
+    /** Frees the mouse while aiming, and aims again. A keyboard key: the engine reads it next to the aim key. */
+    val releaseKey: Binding.Key? = DEFAULT_RELEASE_KEY,
 ) : Control, Sensitive {
     override val kind = KIND
-    override val slots = emptyList<String>()
+    override val slots = listOf(SLOT_FIRE, SLOT_RELEASE)
+    override val mouseSlots = listOf(SLOT_FIRE)
+    override val pointSlots = listOf(POINT_FIRE)
     override val hasStick: Boolean get() = true
     override val isTimed: Boolean get() = stick != null
+
+    /** The fire point as a pair, when it is set. */
+    val firePoint: Pair<Float, Float>? get() = if (fireX != null && fireY != null) fireX to fireY else null
 
     override fun createHandler(env: EngineEnv): ControlHandler = AimHandler(this, env)
 
@@ -174,6 +184,7 @@ data class AimControl(
     override fun findBounds(window: WindowSize) =
         PxRect(left * window.width, top * window.height, right * window.width, bottom * window.height)
 
+    /** The region moves alone: the fire point stays on the game's fire button. */
     override fun moved(dx: Float, dy: Float): Control {
         val shiftX = Geometry.clampRange(dx, -left, 1f - right)
         val shiftY = Geometry.clampRange(dy, -top, 1f - bottom)
@@ -185,16 +196,40 @@ data class AimControl(
         bottom = Geometry.clampRange(py / window.height, top + MIN_SIDE, 1f),
     )
 
-    override fun findBinding(slot: String): Binding? = stick.takeIf { slot == Binding.Stick.SLOT }
+    override fun findBinding(slot: String): Binding? = BINDINGS[slot]?.invoke(this)
 
-    override fun withBinding(slot: String, binding: Binding?): Control =
-        if (slot == Binding.Stick.SLOT) copy(stick = binding as? Binding.Stick) else this
+    override fun withBinding(slot: String, binding: Binding?): Control = ASSIGNERS[slot]?.invoke(this, binding) ?: this
+
+    /** The fire point: a place sets it, null takes it away (the aim then does not fire). */
+    override fun withPoint(slot: String, x: Float?, y: Float?): Control {
+        if (slot != POINT_FIRE) return this
+        if (x == null || y == null) return copy(fireX = null, fireY = null)
+        return copy(fireX = Geometry.clampUnit(x), fireY = Geometry.clampUnit(y))
+    }
 
     companion object {
         const val KIND = "aim"
+        const val SLOT_FIRE = "fire"
+        const val SLOT_RELEASE = "release"
+        const val POINT_FIRE = "firePoint"
         const val MIN_SIDE = 0.1f
         const val MIN_SENSITIVITY = 0.1f
         const val MAX_SENSITIVITY = 5f
+        val DEFAULT_FIRE: Binding = Binding.Mouse(MouseButtons.PRIMARY)
+        val DEFAULT_RELEASE_KEY = Binding.Key(KeyCodes.X)
+
+        private val BINDINGS: Map<String, (AimControl) -> Binding?> = mapOf(
+            SLOT_FIRE to { c -> c.fire },
+            SLOT_RELEASE to { c -> c.releaseKey },
+            Binding.Stick.SLOT to { c -> c.stick },
+        )
+
+        /** A binding of the wrong type for the slot leaves the control as it was. */
+        private val ASSIGNERS: Map<String, (AimControl, Binding?) -> AimControl> = mapOf(
+            SLOT_FIRE to { c, b -> b?.takeUnless { it is Binding.Stick }?.let { c.copy(fire = it) } ?: c },
+            SLOT_RELEASE to { c, b -> (b as? Binding.Key)?.let { c.copy(releaseKey = it) } ?: c },
+            Binding.Stick.SLOT to { c, b -> c.copy(stick = b as? Binding.Stick) },
+        )
     }
 }
 

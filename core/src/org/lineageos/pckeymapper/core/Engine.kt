@@ -74,14 +74,7 @@ class EngineEnv(
     val clock: () -> Long,
     /** A control started or stopped looking (free look): the engine reroutes the mouse and the aim state. */
     val onLookChanged: () -> Unit = {},
-    /** The sensitivity of the layout's aim (X, Y), for a finger the mouse drags in its place. */
-    val findAimSensitivity: () -> Pair<Float, Float> = { 1f to 1f },
-) {
-    private var pressCount = 0L
-
-    /** A number that grows with each press, so the engine knows which held control was pressed last. */
-    fun nextPressOrder(): Long = ++pressCount
-}
+)
 
 interface ControlHandler {
     val bindings: List<Binding>
@@ -119,9 +112,6 @@ interface ControlHandler {
     /** Some control started or stopped looking: the normal aim lets its finger go while another one looks. */
     fun onLookChanged(isOtherLooking: Boolean) {}
 
-    /** While above 0 the mouse drags this control's finger (a drag shot); the latest press, the highest, takes it. */
-    val dragOrder: Long get() = 0L
-
     /** True while this control still needs the tick: a key held for autofire, a gesture running, a finger down. */
     val isActive: Boolean get() = false
 
@@ -156,44 +146,31 @@ class HeldFinger(private val env: EngineEnv) {
     }
 }
 
+/**
+ * A held key or button puts a finger on the point and keeps it there, still, until it is let go. While aiming the
+ * mouse keeps moving the aim's finger meanwhile, so a tap on the fire button fires the way the aim's own fire does.
+ */
 class TapHandler(private val control: TapControl, private val env: EngineEnv) : ControlHandler {
     private val finger = HeldFinger(env)
-    private val drag = DragShot(env, control)
     private var isHeld = false
     private var lastEdgeAt = 0L
-    private var pressOrder = 0L
     override val bindings = listOfNotNull(control.binding)
 
     val isRepeating: Boolean get() = control.repeatMs > 0
     override val isActive: Boolean get() = isHeld && isRepeating
-    override val dragOrder: Long get() = pressOrder.takeIf { isHeld && control.isDraggingAim } ?: 0L
 
     override fun onBinding(binding: Binding, isDown: Boolean) {
         isHeld = isDown && !isBlockedByAim(binding)
         if (!isHeld) return finger.lift()
         lastEdgeAt = env.clock()
-        pressOrder = env.nextPressOrder()
-        press()
+        finger.press(control.x, control.y)
     }
 
     /** Autofire: each half of the interval the finger changes sides, so a full down and up takes repeatMs. */
     override fun onTick(now: Long) {
         if (!isHeld || !isRepeating || now - lastEdgeAt < control.repeatMs / 2) return
         lastEdgeAt = now
-        if (finger.isDown) finger.lift() else press()
-    }
-
-    /** Each touch starts on the button: the camera already turned by the drag so far, a new touch keeps that. */
-    private fun press() {
-        drag.reset()
-        finger.press(control.x, control.y)
-    }
-
-    /** The engine sends the mouse here alone while this finger is the one it drags (picked by [dragOrder]). */
-    override fun onMouseMove(dx: Float, dy: Float) {
-        if (dragOrder == 0L || !finger.isDown) return
-        val (x, y) = drag.move(dx, dy) ?: return
-        finger.moveTo(x, y)
+        if (finger.isDown) finger.lift() else finger.press(control.x, control.y)
     }
 
     /** A mouse button only fires while the mouse is captured for aiming. */
@@ -395,36 +372,6 @@ class SkillHandler(private val control: SkillControl, private val env: EngineEnv
 }
 
 /**
- * A drag shot: the finger held on a button follows the mouse, with the aim's sensitivity, the way BlueStacks drags its
- * fire finger while the left button is held. The game turns the camera from that finger, so the player pulls down
- * against the recoil while firing. The finger stays down for the whole hold: at [TapControl.DRAG_REACH] from the
- * button the offset stops growing (a lift would stop the shooting), and moving back brings it back at once.
- */
-class DragShot(private val env: EngineEnv, private val control: TapControl) {
-    private var offsetX = 0f
-    private var offsetY = 0f
-
-    fun reset() {
-        offsetX = 0f
-        offsetY = 0f
-    }
-
-    /** The new place of the finger, as fractions of the window, or null while there is no window. */
-    fun move(dx: Float, dy: Float): Pair<Float, Float>? {
-        val window = env.window()
-        if (window.isEmpty) return null
-        val (sensitivityX, sensitivityY) = env.findAimSensitivity()
-        val x = offsetX + dx * sensitivityX * env.sensitivity
-        val y = offsetY + dy * sensitivityY * env.sensitivity
-        // At the reach the offset is scaled back onto the circle: the direction stays, the distance stops growing.
-        val scale = min(1f, TapControl.DRAG_REACH * window.shortSide / hypot(x, y))
-        offsetX = x * scale
-        offsetY = y * scale
-        return control.x + offsetX / window.width to control.y + offsetY / window.height
-    }
-}
-
-/**
  * The camera finger of aim and free look, held the way BlueStacks holds it. It goes down once, on the first move, a touch
  * slop behind the middle of its region, and stays down until the aim ends: every mouse event moves it at once, by the
  * whole step, with no rounding and no wall. It may leave the region, the window and the screen (negative or past the
@@ -503,15 +450,32 @@ class LookFinger(
     }
 }
 
+/**
+ * The aim, the way BlueStacks' "Aim, Pan and Shoot" plays it. The camera finger follows the mouse (and the stick). The
+ * fire binding puts a second finger down at the fire point and holds it there, still, until it is let go; the camera
+ * finger is never stopped or lifted for it, so the player turns and pulls against the recoil while firing. Neither
+ * finger knows the other: the camera finger's rare re-anchor (past [LookFinger.DRIFT_LIMIT_PX]) lifts only itself.
+ */
 class AimHandler(private val control: AimControl, private val env: EngineEnv) : ControlHandler {
     private val look = LookFinger(
         env, control.left, control.top, control.right, control.bottom, control.sensitivity, control.sensitivityY,
     )
     private val pad = StickLook(env, control.stick)
+    private val trigger = HeldFinger(env)
     private var isOtherLooking = false
-    override val bindings = emptyList<Binding>()
+
+    /** The fire binding, only while there is a fire point to press. */
+    override val bindings = listOfNotNull(control.fire?.takeIf { control.firePoint != null })
     override val axes: List<Int> get() = pad.axes
     override val isActive: Boolean get() = pad.isDeflected
+
+    /** A mouse button fires only while aiming (it only reaches the engine then); a key or a pad button always does. */
+    override fun onBinding(binding: Binding, isDown: Boolean) {
+        val point = control.firePoint
+        val isFiring = isDown && point != null && (binding !is Binding.Mouse || env.isAimActive())
+        if (!isFiring) return trigger.lift()
+        trigger.press(point!!.first, point.second)
+    }
 
     override fun onMouseMove(dx: Float, dy: Float) = look.move(dx, dy)
 
@@ -521,7 +485,11 @@ class AimHandler(private val control: AimControl, private val env: EngineEnv) : 
         if (!isOtherLooking) pad.drive(now, look)
     }
 
-    override fun onAimChanged() = look.lift()
+    /** Aim off or the mouse freed: both fingers go up, and a mouse fire held stops. */
+    override fun onAimChanged() {
+        look.lift()
+        if (control.fire is Binding.Mouse) trigger.lift()
+    }
 
     override fun onLookChanged(isOtherLooking: Boolean) {
         this.isOtherLooking = isOtherLooking
@@ -531,6 +499,7 @@ class AimHandler(private val control: AimControl, private val env: EngineEnv) : 
     override fun releaseAll() {
         pad.reset()
         look.lift()
+        trigger.lift()
     }
 }
 
@@ -588,18 +557,26 @@ class KeyMapEngine(
     private val surface = TouchSurface(onFrame)
     private var window = WindowSize(0f, 0f)
     private var aimActive = false
-    private val env = EngineEnv(
-        surface, PointerPool(), { window }, { aimActive }, profile.sensitivity, clock, ::onLookChanged, ::findAimSensitivity,
-    )
+    private val env = EngineEnv(surface, PointerPool(), { window }, { aimActive }, profile.sensitivity, clock, ::onLookChanged)
     private var controls: List<Control> = profile.controls
     private var handlers: List<ControlHandler> = buildHandlers()
     private var byBinding: Map<Binding, List<ControlHandler>> = buildRoutes()
     private val held = mutableSetOf<Binding>()
     private var isLookActive = false
     private var isAimForcedByLook = false
+    private var aimSuspended = false
+
+    // The release key last pressed, so its key up is taken even if the layout changed while it was held.
+    private var heldReleaseKey = KeyCodes.NONE
 
     val isAimActive: Boolean get() = aimActive
     val hasAim: Boolean get() = controls.any { it is AimControl }
+
+    /** True while the release key freed the mouse: the same key aims again. */
+    val isAimSuspended: Boolean get() = aimSuspended
+
+    /** The release key of the layout's aim, KeyCodes.NONE when it has none. */
+    val releaseKey: Int get() = controls.firstNotNullOfOrNull { (it as? AimControl)?.releaseKey }?.keyCode ?: KeyCodes.NONE
 
     /** The layout in use now. */
     var schemeIndex: Int = profile.activeIndex
@@ -634,7 +611,7 @@ class KeyMapEngine(
     private fun isSchemeKey(keyCode: Int) = hasSchemes && keyCode != KeyCodes.NONE && keyCode == profile.schemeKey
 
     fun isConsumingKey(keyCode: Int): Boolean =
-        isAimKey(keyCode) || isSchemeKey(keyCode) || byBinding.containsKey(Binding.Key(keyCode))
+        isAimKey(keyCode) || isSchemeKey(keyCode) || isReleaseKey(keyCode) || byBinding.containsKey(Binding.Key(keyCode))
 
     /**
      * The aim key works while the layout has an aim, and also while the aim is on in a layout without one (the
@@ -642,11 +619,38 @@ class KeyMapEngine(
      */
     private fun isAimKey(keyCode: Int) = keyCode == profile.aimToggleKey && (hasAim || aimActive || AIM_KEY in held)
 
+    /**
+     * The release key frees the mouse only while aiming, and aims again while freed; otherwise it is an ordinary key.
+     * A key that another control of the layout uses stays that control's. Its release follows its press.
+     */
+    private fun isReleaseKey(keyCode: Int): Boolean {
+        if (RELEASE_KEY in held) return keyCode == heldReleaseKey
+        val isMapped = byBinding.containsKey(Binding.Key(keyCode))
+        return keyCode != KeyCodes.NONE && keyCode == releaseKey && !isMapped && (aimActive || aimSuspended)
+    }
+
     /** True when the key belongs to the mapping and must not reach the game. */
     fun onKey(keyCode: Int, isDown: Boolean): Boolean {
         if (isSchemeKey(keyCode)) return onSchemeKey(isDown)
         if (isAimKey(keyCode)) return onAimKey(isDown)
+        if (isReleaseKey(keyCode)) return onReleaseKey(keyCode, isDown)
         return dispatchBinding(Binding.Key(keyCode), isDown)
+    }
+
+    /**
+     * Frees the mouse (both aim fingers up, pointer back, clicks as usual outside aim) or aims again. Nothing reaches
+     * the game: the key is taken and no finger goes down for it.
+     */
+    private fun onReleaseKey(keyCode: Int, isDown: Boolean): Boolean {
+        val isRepeat = isDown && !held.add(RELEASE_KEY)
+        if (!isDown) held.remove(RELEASE_KEY)
+        if (!isDown || isRepeat) return true
+        heldReleaseKey = keyCode
+        isAimForcedByLook = false
+        val isFreeing = aimActive
+        setAimActive(!isFreeing)
+        aimSuspended = isFreeing
+        return true
     }
 
     private fun onSchemeKey(isDown: Boolean): Boolean {
@@ -668,6 +672,8 @@ class KeyMapEngine(
         byBinding = buildRoutes()
         isLookActive = false
         isAimForcedByLook = false
+        // A layout without an aim has no release key to aim again with: the mouse is simply free there.
+        if (!hasAim) aimSuspended = false
         onSchemeChanged(index)
     }
 
@@ -676,6 +682,7 @@ class KeyMapEngine(
         if (!isDown) held.remove(AIM_KEY)
         if (isDown && !isRepeat) {
             isAimForcedByLook = false
+            aimSuspended = false
             setAimActive(!aimActive)
         }
         return true
@@ -723,19 +730,12 @@ class KeyMapEngine(
     }
 
     /**
-     * A held button that drags its finger (the last one pressed) takes the mouse alone, and the aim's finger holds still
-     * meanwhile; otherwise a free look held takes it; otherwise every control does.
+     * A free look held takes the mouse; otherwise every control does (the aim's camera finger). Fingers held on
+     * buttons, the fire included, never move with it.
      */
     fun onMouseMove(dx: Float, dy: Float) {
         if (!aimActive) return
-        val dragged = handlers.filter { it.dragOrder > 0 }.maxByOrNull { it.dragOrder }
-        val targets = dragged?.let(::listOf) ?: handlers.filter { it.isLooking }.ifEmpty { handlers }
-        targets.forEach { it.onMouseMove(dx, dy) }
-    }
-
-    private fun findAimSensitivity(): Pair<Float, Float> {
-        val aim = controls.firstNotNullOfOrNull { it as? AimControl } ?: return 1f to 1f
-        return aim.sensitivity to aim.sensitivityY
+        handlers.filter { it.isLooking }.ifEmpty { handlers }.forEach { it.onMouseMove(dx, dy) }
     }
 
     /**
@@ -786,6 +786,7 @@ class KeyMapEngine(
         mouseTouchUp()
         held.clear()
         aimActive = false
+        aimSuspended = false
         isLookActive = false
         isAimForcedByLook = false
     }
@@ -800,5 +801,6 @@ class KeyMapEngine(
         private val AXIS_SIGNS = listOf(-1, 1)
         private val AIM_KEY = Binding.Key(KeyCodes.NONE)
         private val SCHEME_KEY = Binding.Key(-1)
+        private val RELEASE_KEY = Binding.Key(-2)
     }
 }

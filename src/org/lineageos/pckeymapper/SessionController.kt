@@ -15,6 +15,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import org.lineageos.pckeymapper.core.Hotkey
+import org.lineageos.pckeymapper.core.KeyCodes
 import org.lineageos.pckeymapper.core.KeyMapEngine
 import org.lineageos.pckeymapper.core.KeymapperSettings
 import org.lineageos.pckeymapper.core.PadAxes
@@ -366,9 +367,13 @@ class SessionController(private val service: KeyMapperService) {
 
     private fun buildHintText(current: ActiveGame, settings: KeymapperSettings): String {
         val editorKeys = labels.ofHotkey(settings.editorHotkey)
+        val aimKey = labels.ofKey(current.profile.aimToggleKey)
+        val releaseKey = current.engine.releaseKey.takeIf { it != KeyCodes.NONE }?.let(labels::ofKey)
         return when {
             current.isPaused -> service.getString(R.string.hint_paused, labels.ofHotkey(settings.pauseHotkey))
-            pointer.isCaptured -> service.getString(R.string.hint_aim, labels.ofKey(current.profile.aimToggleKey))
+            pointer.isCaptured && releaseKey != null -> service.getString(R.string.hint_aim_release, aimKey, releaseKey)
+            pointer.isCaptured -> service.getString(R.string.hint_aim, aimKey)
+            current.engine.isAimSuspended && releaseKey != null -> service.getString(R.string.hint_aim_suspended, releaseKey)
             else -> service.getString(R.string.hint_on, editorKeys)
         }
     }

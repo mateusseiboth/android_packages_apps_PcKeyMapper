@@ -154,8 +154,9 @@ class EditorOverlay(
     private fun assignKey(event: KeyEvent) {
         val keyCode = event.keyCode
         val isPad = event.isFromSource(InputDevice.SOURCE_GAMEPAD)
-        // The aim key and the layout key are keyboard keys: the engine reads them before the gamepad.
-        if (isPad && (isAssigningAimKey || isAssigningSchemeKey)) return
+        // The aim key, the layout key and the aim's release key are keyboard keys: the engine reads them before the gamepad.
+        val isKeyOnly = isAssigningAimKey || isAssigningSchemeKey || pendingSlots.firstOrNull() == AimControl.SLOT_RELEASE
+        if (isPad && isKeyOnly) return
         assignBinding(if (isPad) Binding.Pad(keyCode) else Binding.Key(keyCode), keyCode)
     }
 
@@ -212,9 +213,10 @@ class EditorOverlay(
         refreshAll()
     }
 
-    private fun clearCancelPoint() {
-        val control = selected?.takeIf { SkillControl.POINT_CANCEL in it.pointSlots } ?: return refreshStatus()
-        profile = profile.replacedControl(control.withPoint(SkillControl.POINT_CANCEL, null, null))
+    /** Takes an optional point away: the cancel point of a skill, the fire point of an aim. */
+    private fun clearPoint(slot: String) {
+        val control = selected?.takeIf { slot in it.pointSlots } ?: return refreshStatus()
+        profile = profile.replacedControl(control.withPoint(slot, null, null))
         refreshAll()
     }
 
@@ -326,18 +328,6 @@ class EditorOverlay(
         refreshAll()
     }
 
-    /** A drag shot: while the tap is held during the aim, the mouse drags its finger. */
-    private fun toggleDragAim() {
-        val tap = selected as? TapControl ?: return refreshStatus()
-        profile = profile.replacedControl(tap.copy(dragAim = !tap.isDraggingAim))
-        refreshAll()
-    }
-
-    private fun buildDragAimText(): String {
-        val isOn = (selected as? TapControl)?.isDraggingAim ?: true
-        return context.getString(if (isOn) R.string.editor_drag_aim_on else R.string.editor_drag_aim_off)
-    }
-
     private fun changeStep(sign: Float) {
         val control = selected ?: return refreshStatus()
         val stepper = STEPPERS[control.kind] ?: return refreshStatus()
@@ -398,6 +388,7 @@ class EditorOverlay(
     }
 
     private fun buildStatusText(): String {
+        val aimControl = selected as? AimControl
         val aim = selected as? Sensitive
         val kindStatus = selected?.let { STATUS_TEXTS[it.kind]?.invoke(it, context) }
         return when {
@@ -407,10 +398,17 @@ class EditorOverlay(
             isAssigningSchemeKey -> context.getString(R.string.editor_press_scheme_key)
             isAssigningAimKey -> context.getString(R.string.editor_press_aim_key)
             pendingSlots.isNotEmpty() -> context.getString(R.string.editor_press_key, slotName(pendingSlots.first()))
+            aimControl != null -> buildAimStatus(aimControl)
             aim != null -> context.getString(R.string.editor_aim_sensitivity, aim.sensitivity, aim.sensitivityY)
             kindStatus != null -> kindStatus
             else -> context.getString(R.string.editor_idle, labels.ofKey(profile.aimToggleKey))
         }
+    }
+
+    /** The sensitivity, the fire key (or that the fire point is missing) and the key that frees the mouse. */
+    private fun buildAimStatus(aim: AimControl): String {
+        val fire = if (aim.firePoint == null) context.getString(R.string.editor_aim_fire_unset) else labels.of(aim.fire)
+        return context.getString(R.string.editor_aim_status, aim.sensitivity, aim.sensitivityY, fire, labels.of(aim.releaseKey))
     }
 
     private fun slotName(slot: String): String = context.getString(SLOT_NAMES.getValue(slot))
@@ -439,7 +437,6 @@ class EditorOverlay(
                 ToolAction(R.string.editor_sensitivity_up, ToolStyle.PLAIN) { changeSensitivity(SENSITIVITY_STEP) },
                 ToolAction(axis.label, ToolStyle.PLAIN, KEY_AXIS, ::cycleAxis),
                 ToolAction(R.string.editor_repeat_off, ToolStyle.PLAIN, KEY_REPEAT, ::cycleRepeat),
-                ToolAction(R.string.editor_drag_aim_on, ToolStyle.PLAIN, KEY_DRAG_AIM, ::toggleDragAim),
                 ToolAction(R.string.editor_time_ms, ToolStyle.PLAIN, KEY_TIME, ::cycleTime),
             ),
             listOf(
@@ -459,7 +456,9 @@ class EditorOverlay(
             listOf(
                 ToolAction(R.string.editor_skill_center, ToolStyle.PLAIN) { startPoint(SkillControl.POINT_CENTER) },
                 ToolAction(R.string.editor_skill_cancel, ToolStyle.PLAIN) { startPoint(SkillControl.POINT_CANCEL) },
-                ToolAction(R.string.editor_skill_no_cancel, ToolStyle.PLAIN, onClick = ::clearCancelPoint),
+                ToolAction(R.string.editor_skill_no_cancel, ToolStyle.PLAIN) { clearPoint(SkillControl.POINT_CANCEL) },
+                ToolAction(R.string.editor_fire_point, ToolStyle.PLAIN) { startPoint(AimControl.POINT_FIRE) },
+                ToolAction(R.string.editor_no_fire_point, ToolStyle.PLAIN) { clearPoint(AimControl.POINT_FIRE) },
             ),
         )
         return LinearLayout(themed).apply {
@@ -596,7 +595,8 @@ class EditorOverlay(
 
         private fun assignFromMouse(event: MotionEvent) {
             val button = MouseButtons.ALL.firstOrNull { event.buttonState and it != 0 } ?: return
-            val canTakeMouse = selected is TapControl && !isAssigningAimKey
+            val slot = pendingSlots.firstOrNull()
+            val canTakeMouse = slot != null && slot in (selected?.mouseSlots ?: emptyList())
             if (canTakeMouse) assignBinding(Binding.Mouse(button), 0)
         }
 
@@ -673,6 +673,16 @@ class EditorOverlay(
             canvas.drawLine(cx - inner, cy, cx - outer, cy, paint)
             drawHead(cx + outer, cy, head, 0f)
             drawHead(cx - outer, cy, -head, 0f)
+        }
+
+        /** The camera region, and a ring with a dot on the fire point when it is set. */
+        fun drawAim(aim: AimControl) {
+            canvas.drawRoundRect(bounds, 24f, 24f, paint)
+            val (fireX, fireY) = aim.firePoint ?: return
+            val fire = place(fireX, fireY)
+            val ring = END_DP * density
+            canvas.drawCircle(fire.x, fire.y, ring, paint)
+            if (isOutline) canvas.drawCircle(fire.x, fire.y, ring / 3f, paint)
         }
 
         /** The reach circle on the skill button, a cross on the center point and a ring on the cancel point. */
@@ -775,6 +785,8 @@ class EditorOverlay(
             FreeLookControl.SLOT_KEY to R.string.slot_look,
             SkillControl.SLOT_KEY to R.string.slot_skill,
             SkillControl.SLOT_CANCEL to R.string.slot_skill_cancel,
+            AimControl.SLOT_FIRE to R.string.slot_fire,
+            AimControl.SLOT_RELEASE to R.string.slot_release,
             Binding.Stick.SLOT to R.string.slot_stick,
         )
 
@@ -787,7 +799,7 @@ class EditorOverlay(
         val SHAPES: Map<String, (ShapeDraw) -> Unit> = mapOf(
             TapControl.KIND to { d -> d.canvas.drawCircle(d.bounds.centerX(), d.bounds.centerY(), d.bounds.width() / 2f, d.paint) },
             JoystickControl.KIND to { d -> d.canvas.drawCircle(d.bounds.centerX(), d.bounds.centerY(), d.bounds.width() / 2f, d.paint) },
-            AimControl.KIND to { d -> d.canvas.drawRoundRect(d.bounds, 24f, 24f, d.paint) },
+            AimControl.KIND to { d -> d.drawAim(d.control as AimControl) },
             FreeLookControl.KIND to { d -> d.canvas.drawRoundRect(d.bounds, 24f, 24f, d.paint) },
             SkillControl.KIND to { d -> d.drawSkill(d.control as SkillControl) },
             SwipeControl.KIND to { d -> d.drawSwipe(d.control as SwipeControl) },
@@ -843,7 +855,6 @@ class EditorOverlay(
 
         const val KEY_AXIS = "axis"
         const val KEY_REPEAT = "repeat"
-        const val KEY_DRAG_AIM = "dragAim"
         const val KEY_DIRECTION = "direction"
         const val KEY_WHEEL = "wheel"
         const val KEY_TIME = "time"
@@ -865,7 +876,6 @@ class EditorOverlay(
         val BUTTON_TEXTS: Map<String, (EditorOverlay) -> String> = mapOf(
             KEY_AXIS to { e -> e.context.getString(e.axis.label) },
             KEY_REPEAT to { e -> e.buildRepeatText() },
-            KEY_DRAG_AIM to { e -> e.buildDragAimText() },
             KEY_DIRECTION to { e -> e.buildDirectionText() },
             KEY_WHEEL to { e -> e.buildWheelText() },
             KEY_TIME to { e -> e.buildTimeText() },

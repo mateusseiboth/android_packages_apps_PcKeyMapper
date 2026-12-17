@@ -38,13 +38,19 @@
     <string name="editor_add_skill">Skill</string>
     <string name="slot_skill">the skill</string>
     <string name="slot_skill_cancel">cancelling the skill (optional)</string>
+    <string name="slot_fire">firing (key or mouse button)</string>
+    <string name="slot_release">freeing the mouse</string>
     <string name="editor_skill_center">Center point</string>
     <string name="editor_skill_cancel">Cancel point</string>
     <string name="editor_skill_no_cancel">No cancel point</string>
+    <string name="editor_fire_point">Fire point</string>
+    <string name="editor_no_fire_point">No fire point</string>
     <string name="editor_click_point">Click the place on the game. Esc cancels.</string>
     <string name="editor_skill_status">Skill. The pointer drags the finger up to %1$d%% of the window from the center point. Use Step - and Step + to change it.</string>
     <string name="label_center">Center</string>
     <string name="label_cancel">Cancel</string>
+    <string name="label_fire">Fire</string>
+    <string name="label_release">Free mouse: %1$s</string>
     <string name="editor_assign">Set key</string>
     <string name="editor_delete">Delete</string>
     <string name="editor_aim_key">Aim key</string>
@@ -57,14 +63,14 @@
     <string name="editor_press_aim_key">Press the key that turns aiming on and off.</string>
     <string name="editor_aim_sensitivity">Aim sensitivity x%1$.1f, y%2$.1f. Use Axis, Sens - and Sens + to change it.</string>
     <string name="editor_aim_label">Aim x%1$.1f / y%2$.1f</string>
+    <string name="editor_aim_status">Aim sensitivity x%1$.1f, y%2$.1f. Fire: %3$s. Free mouse: %4$s. Use Set key for the keys and Fire point to place the fire button.</string>
+    <string name="editor_aim_fire_unset">off, no fire point</string>
     <string name="editor_axis_both">Axis: X and Y</string>
     <string name="editor_axis_x">Axis: X</string>
     <string name="editor_axis_y">Axis: Y</string>
     <string name="editor_repeat_off">Repeat: off</string>
     <string name="editor_repeat_ms">Repeat: %1$d ms</string>
     <string name="editor_repeat_tag">every %1$d ms</string>
-    <string name="editor_drag_aim_on">Drag to aim: on</string>
-    <string name="editor_drag_aim_off">Drag to aim: off</string>
     <string name="editor_step_down">Step -</string>
     <string name="editor_step_up">Step +</string>
     <string name="editor_direction_vertical">Direction: vertical</string>
@@ -92,6 +98,8 @@
 
     <string name="hint_on">Key mapping on. %1$s opens the editor.</string>
     <string name="hint_aim">Aiming. Press %1$s to use the mouse.</string>
+    <string name="hint_aim_release">Aiming. Press %1$s or %2$s to use the mouse.</string>
+    <string name="hint_aim_suspended">Mouse free. Press %1$s to aim again.</string>
     <string name="hint_paused">Key mapping paused. Press %1$s to resume.</string>
 
     <string name="page_subtitle">Play touch games with the keyboard and mouse.</string>

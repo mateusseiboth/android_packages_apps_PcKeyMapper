@@ -30,6 +30,16 @@ overlays. The mapping rules live in `core/` (plain Kotlin, no Android) and `src/
     the middle with the same step. The touch goes down a touch slop (12 px) behind the middle and crosses it with
     its first move, so the game does not eat the first small move. The aim key also works in a layout without an
     aim, while the aim is on, so the mouse can always be given back.
+    Like BlueStacks' *Aim, Pan and Shoot*, the aim also fires. Its *fire* binding (*Left click* by default, any
+    mouse button, key or gamepad button) puts a second finger down on the *fire point* (the game's fire button,
+    set with *Fire point* in the editor) and holds it there, still, while held; letting go lifts only that finger.
+    The camera finger keeps following the mouse the whole time, X and Y, through bursts and scoping, so the player
+    turns and pulls against the recoil while firing. The fire button itself is never dragged. Without a fire point
+    the aim does not fire (profiles saved before this have none).
+    Its *release key* (*X* by default, a keyboard key) frees the mouse for a moment, the way BlueStacks' "release
+    mouse" key does: both aim fingers lift, the pointer comes back and clicks work as they do outside aim (a mouse,
+    or touches with *Mouse clicks as touch*). The same key aims again. It only acts while aiming or freed, never
+    reaches the game and puts no finger down; a key another control of the layout uses stays that control's.
   - *Scroll*: a short drag of one finger, centered on a point, along one axis. Two keys (up or left, down or
     right) and the mouse wheel start it; a held key keeps scrolling. The length of one scroll (*Step*), the
     axis and its reversal (*Direction*) and whether the wheel takes part (*Wheel*) are set in the editor.
@@ -57,14 +67,9 @@ overlays. The mapping rules live in `core/` (plain Kotlin, no Android) and `src/
     *Analog stick* can be added to a *Joystick* (the finger distance from the center follows the deflection,
     with a 15% dead zone), to *Aim* and to *Free look* (the deflection is the camera speed). The aim key and
     the layout key stay keyboard keys.
-  - Mouse buttons are mapped like keys (a tap control assigned to *Left click* fires while aiming).
-  - *Drag to aim while held* (a tap option, on by default for a tap on a mouse button, off for a key or a
-    gamepad button): while the button is held during the aim, the mouse drags the finger on the button instead
-    of the aim's finger, like a drag shot in BlueStacks. Free Fire turns the camera from the finger on its fire
-    button, so the player pulls down against the recoil while firing. The drag uses the aim's sensitivity (X
-    and Y apart) and reaches up to half the window's short side from the button; there it stops growing but
-    the finger stays down, so the shooting never stops. Letting go lifts the finger and the mouse moves the
-    aim's finger again. With several such buttons held, the last one pressed takes the mouse.
+  - Mouse buttons are mapped like keys (a tap control assigned to *Left click* fires while aiming). A held tap
+    keeps its finger still on its button while the mouse keeps moving the aim's finger, the same way the aim's own
+    fire works. Use one or the other for the same button: with both, two fingers go down.
   - Several fingers at once with stable pointer ids: moving with the joystick while aiming and firing.
 - **Hint** at the top of the game window: which mode is on and how to open the editor. It fades by itself
   and has a close button; it can be turned off in the settings.
@@ -107,8 +112,10 @@ pauses or resumes the mapping of the game in front. The shortcut keys never reac
    *Sens -* and *Sens +* change the sensitivity of the selected aim control. The *Axis* button picks what they
    change: X, Y or both (the aim label shows `x` and `y`).
    *Repeat* (with a tap selected) turns on autofire: off, 50, 100 or 200 ms. While the key is held, the finger
-   goes down and up again at that interval (with *Drag to aim*, each new touch starts on the button again).
-   *Drag to aim* (with a tap selected) turns the drag shot on or off for that tap. `Delete` removes a control.
+   goes down and up again at that interval. `Delete` removes a control.
+   With an aim selected, *Set key* asks for the fire binding (click a mouse button or press a key) and then the
+   release key (Esc keeps only the first); *Fire point* waits for a click on the game's fire button and *No fire
+   point* removes it. The fire point shows as a ring with a dot, labelled with the fire key.
    *Scroll* adds a scroll control: drag it to the place to scroll (a list, a map), *Set key* asks for the two
    keys, *Step -* and *Step +* (or the corner) change how far it scrolls, *Direction* picks vertical or
    horizontal and whether it is reversed, *Wheel* lets the mouse wheel scroll there. With no scroll control
@@ -227,16 +234,22 @@ the path of an injected touch clamps or drops them:
   keeps later touches working: the dispatcher checks one stream of injected events per display for all injecting
   apps (`InputVerifier` in `InputDispatcher::shouldRejectInjectedMotionLocked`) and refuses a new down while an
   old stream still has pointers down. A process killed outright (no handler runs) can still leave a stream open.
-- **Firing while aiming**: a mouse button (any of them), a key or a gamepad trigger on a tap puts its own finger on
-  the button and keeps it there while held, next to the aim's finger, as pointers of one stream
-  (`ACTION_POINTER_DOWN/UP` with stable ids). With *Drag to aim while held* (`dragAim` in the profile file; absent
-  or null follows the binding: on for a mouse button, off otherwise, so old files load as before plus the drag on
-  mouse buttons) the mouse moves go to that finger alone (`DragShot`, picked in `KeyMapEngine.onMouseMove` by the
-  latest press, `ControlHandler.dragOrder`), and the aim's finger stays down and still; otherwise the mouse keeps
-  moving the aim's finger. The drag starts on the button (no slop nudge, unlike the aim's finger) and its offset
-  is clamped to a circle of `TapControl.DRAG_REACH` (half the window's short side) around the button: what
-  BlueStacks does at the limit is not documented, so the finger is never lifted there and moving back answers at
-  once. Aim off, pause, leaving the game and a crash (the cancel above) lift the dragged finger like any other.
+- **Firing while aiming** (BlueStacks' *Aim, Pan and Shoot*, checked by a reporter with Pointer Location): the aim's
+  fire binding (`fire` in the aim's entry of the profile file, default `mouse:1`) puts a finger at the fire point
+  (`fireX`, `fireY`; absent means no fire) and keeps it there, still, while held. A tap on a mouse button, a key or
+  a gamepad trigger does the same on its own point. The mouse moves only the aim's finger (`AimHandler`, every
+  handler but a free look held gets `onMouseMove`, and only the camera fingers use it), so it never stops while
+  firing. All fingers are pointers of one stream (`ACTION_POINTER_DOWN/UP` with the pointer index, ids from
+  `PointerPool` kept from down to up, pointers in id order as the touchscreen mapper sends them). The aim's rare
+  re-anchor past 28000 px lifts and puts down only its own finger, as a `POINTER_UP`/`POINTER_DOWN` pair, and the
+  fire finger stays down through it. Aim off, the release key, pause, leaving the game and a crash (the cancel
+  above) lift the fire finger of a mouse button like any other; one on a key stays while the key is held.
+  The `dragAim` option of tap controls written by earlier builds (a drag shot) is ignored on load.
+- **Releasing the mouse while aiming**: the aim's `releaseKey` (default `key:52`, X; absent means X, null means
+  none) is read by `KeyMapEngine` next to the aim key, before the mapped keys, only while aiming or freed and only
+  when no control of the layout maps that key. Pressing it turns the aim off and remembers that it was freed
+  (`isAimSuspended`, the hint says which key aims again); pressing it again turns the aim on. Its key up is taken
+  too, so the game never sees it. The aim key also aims again from there.
   The mouse's side buttons (back and forward) also reach the system as `KEYCODE_BACK` and
   `KEYCODE_FORWARD` key events of the mouse source (`synthesizeButtonKeys` in `CursorInputMapper`), which the key
   filter of the service does not see (it takes keyboard sources only), so the game gets Back too: map the left,

@@ -13,6 +13,10 @@ private fun Map<String, Any?>.readFloat(name: String, fallback: Float): Float =
 private fun Map<String, Any?>.readKey(name: String): Binding.Digital? =
     Binding.parse(this[name] as? String) as? Binding.Digital
 
+/** Absent, the binding is [fallback]; written as null (or unreadable), there is none. */
+private fun <T : Binding> Map<String, Any?>.readOptional(name: String, fallback: T, parse: (String?) -> T?): T? =
+    if (containsKey(name)) parse(this[name] as? String) else fallback
+
 private fun Map<String, Any?>.readStick(): Binding.Stick? =
     Binding.parse(this[Binding.Stick.SLOT] as? String) as? Binding.Stick
 
@@ -22,7 +26,7 @@ object TapCodec : ControlCodec {
     override fun encode(control: Control): Map<String, Any?> {
         val tap = control as TapControl
         return mapOf("x" to tap.x, "y" to tap.y, "radius" to tap.radius, "key" to tap.binding?.encode(),
-            "repeatMs" to tap.repeatMs, "dragAim" to tap.dragAim,
+            "repeatMs" to tap.repeatMs,
         )
     }
 
@@ -34,8 +38,8 @@ object TapCodec : ControlCodec {
             fields.readFloat("radius", TapControl.DEFAULT_RADIUS), Geometry.MIN_RADIUS, Geometry.MAX_RADIUS,
         ),
         binding = Binding.parse(fields["key"] as? String),
+        // A "dragAim" left by an older build is ignored: the aim's finger always follows the mouse now.
         repeatMs = fields.readFloat("repeatMs", 0f).toInt().coerceIn(0, TapControl.MAX_REPEAT_MS),
-        dragAim = fields["dragAim"] as? Boolean,
     )
 }
 
@@ -152,6 +156,7 @@ object AimCodec : ControlCodec {
             "left" to aim.left, "top" to aim.top, "right" to aim.right, "bottom" to aim.bottom,
             "sensitivity" to aim.sensitivity, "sensitivityY" to aim.sensitivityY,
             Binding.Stick.SLOT to aim.stick?.encode(),
+            "fireX" to aim.fireX, "fireY" to aim.fireY, "fire" to aim.fire?.encode(), "releaseKey" to aim.releaseKey?.encode(),
         )
     }
 
@@ -162,9 +167,17 @@ object AimCodec : ControlCodec {
         val bottom = Geometry.clampUnit(fields.readFloat("bottom", 0.9f))
         if (right - left < AimControl.MIN_SIDE || bottom - top < AimControl.MIN_SIDE) return null
         val sensitivity = readSensitivity(fields, "sensitivity", 1f)
-        // A profile saved before the axes were split has no sensitivityY: it keeps the one value for both.
+        val fireX = (fields["fireX"] as? Number)?.toFloat()
+        val fireY = (fields["fireY"] as? Number)?.toFloat()
+        val hasFire = fireX != null && fireY != null
+        // A profile saved before the axes were split has no sensitivityY: it keeps the one value for both. One saved
+        // before the fire point has none (the aim does not fire) and gets the default fire and release keys.
         return AimControl(
             id, left, top, right, bottom, sensitivity, readSensitivity(fields, "sensitivityY", sensitivity), fields.readStick(),
+            fireX = if (hasFire) Geometry.clampUnit(fireX!!) else null,
+            fireY = if (hasFire) Geometry.clampUnit(fireY!!) else null,
+            fire = fields.readOptional("fire", AimControl.DEFAULT_FIRE) { Binding.parse(it)?.takeUnless { b -> b is Binding.Stick } },
+            releaseKey = fields.readOptional("releaseKey", AimControl.DEFAULT_RELEASE_KEY) { Binding.parse(it) as? Binding.Key },
         )
     }
 }
