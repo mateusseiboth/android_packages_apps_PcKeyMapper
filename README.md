@@ -85,8 +85,10 @@ overlays. The mapping rules live in `core/` (plain Kotlin, no Android) and `src/
   becomes one finger at the pointer (click = tap, drag = swipe), next to the fingers of the mapped keys. The
   game does not get the left click as a mouse click too. The right and middle buttons, the wheel and the
   pointer moving stay a mouse; a scroll control with *Wheel* still takes the wheel. The cursor stays on the
-  screen, and the aim takes the mouse as always. It ends on pause, in the editor, when the game leaves the
-  front, when the switch goes off and when the service stops; a finger still down goes up then.
+  screen, and the aim takes the mouse as always. Outside the game window, and over windows drawn above it
+  (taskbar, Start menu, panels, other apps), the mouse stays a mouse. It ends on pause, in the editor, when
+  the game leaves the front, when the switch goes off and when the service stops; a finger still down goes up
+  then.
 - **Settings** (the app): the list of games with a profile, on/off, sensitivity, the shortcuts, export and
   import of a profile as a `.keymap.json` file. On a wide window the mapping switch and the shortcuts sit in
   a column on the left and the games are cards in a grid on the right, with each game's icon.
@@ -201,7 +203,13 @@ the path of an injected touch clamps or drops them:
   mapped fingers included, and a mouse press there would end the fingers' gesture: so nothing is handed on
   while a finger is down (the hover and the wheel are dropped meanwhile, and a press that starts then is
   dropped up to its release). When the mode ends, or the aim starts, the mouse finger goes up and a press
-  handed on is cancelled.
+  handed on is cancelled. The source is taken on the whole display, so the router first asks `WindowStack`
+  whether the game is the window seen at the pointer: inside its bounds, and the top window at that point
+  (from `getWindowsOnAllDisplays()`, layer order, touchable regions) belongs to the game's task. If not (the
+  taskbar, the Start menu, the notification or quick settings panel, another app, the hint), the press goes on
+  as a mouse whatever the button, with its moves and release, and the hover and the wheel there too; this
+  holds with the mouse hidden as well (#383). The window list is read again after each window change event and
+  on the one second poll, not on every mouse move.
 - **Raw mouse**: while aiming the app calls `InputManager.setMouseScalingEnabled(false, display)`
   (`SET_POINTER_SPEED`), so the pointer acceleration does not bend the aim.
 - **Pointer hidden**: the consumed mouse still moves the cursor drawn by the system, and nothing but
@@ -324,7 +332,7 @@ the build. It builds no APK.
 - Needs the accessibility service on. Some games or anti-cheat checks look at it.
 - One display (the default one). The wheel only reaches the mapping while the mouse is aiming, hidden from the game or turned into touches; a scroll control then takes it, and without one it is a short swipe at the pointer (mouse hidden only).
 - Injected touches go to whatever is under the finger: a window of another app over the game would get them.
-- With the keyboard and mouse hidden, the mouse turns into one finger outside aim: left button = touch (click = tap, drag = swipe), wheel = a short swipe at the pointer. The other buttons do nothing outside aim.
+- With the keyboard and mouse hidden, the mouse turns into one finger outside aim, over the game window: left button = touch (click = tap, drag = swipe), wheel = a short swipe at the pointer. The other buttons do nothing there. Over other windows and the taskbar the mouse works as usual.
 - With *Mouse clicks as touch*, while a mapped key holds a finger down, the game gets no right or middle click,
   wheel or hover; a right drag that started before a mapped key goes down may be cut short.
 - The pointer is hidden only with the frameworks/base commit; without it the cursor stays visible.

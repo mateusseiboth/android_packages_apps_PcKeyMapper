@@ -31,6 +31,7 @@ class SessionController(private val service: KeyMapperService) {
     private val handler = Handler(Looper.getMainLooper())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
     private val tracker = GameWindowTracker(service.packageName)
+    private val windowStack = WindowStack(service)
     private val inputManager = service.getSystemService(InputManager::class.java)
     private val injector = TouchInjector(inputManager)
     private val pointer = PointerControl(inputManager)
@@ -69,14 +70,19 @@ class SessionController(private val service: KeyMapperService) {
         val engine = KeyMapEngine(profile, SystemClock::uptimeMillis, { frame -> injector.inject(frame, window) }) { index ->
             onSchemeChanged(this, index)
         }
-        val mouse = MouseTouchRouter(engine, buildMouseRest()) { event -> fractionOf(this, event) }
+        private val forwarded = ForwardedMouse(engine, injector)
+        val mouse = MouseTouchRouter(
+            engine, buildMouseRest(), forwarded,
+            isOverGame = { event -> isGameUnder(this, event) },
+            placeOf = { event -> fractionOf(this, event) },
+        )
 
         /** The hidden mouse or "Mouse clicks as touch": outside aim the left button is a finger at the pointer. */
         val isMouseTouch: Boolean get() = profile.isInputHidden || profile.isMouseTouch
 
         /** Hidden, the game sees no mouse; otherwise everything but the left button goes on to it. */
         private fun buildMouseRest(): MouseRest =
-            if (profile.isInputHidden) HiddenMouse(engine, handler) { event -> fractionOf(this, event) } else ForwardedMouse(engine, injector)
+            if (profile.isInputHidden) HiddenMouse(engine, handler) { event -> fractionOf(this, event) } else forwarded
 
         init {
             engine.setWindow(findSize(window))
@@ -134,6 +140,7 @@ class SessionController(private val service: KeyMapperService) {
     }
 
     fun onWindowEvent() {
+        windowStack.invalidate()
         handler.removeCallbacks(refreshRunnable)
         handler.postDelayed(refreshRunnable, EVENT_DEBOUNCE_MS)
     }
@@ -144,6 +151,7 @@ class SessionController(private val service: KeyMapperService) {
         store.profiles.value.values.any { it.isEnabled }
 
     private fun refresh() {
+        windowStack.invalidate()
         val window = tracker.findFocused()
         openPendingEditor(window)
         syncEditor(window)
@@ -433,6 +441,9 @@ class SessionController(private val service: KeyMapperService) {
         val (x, y) = fractionOf(game, event)
         game.engine.onPointer(x, y)
     }
+
+    /** A click there reaches the game: inside its window and under no other window (taskbar, Start menu, a panel). */
+    private fun isGameUnder(game: ActiveGame, event: MotionEvent) = windowStack.isGameAt(game.window, event.x, event.y)
 
     private fun fractionOf(game: ActiveGame, event: MotionEvent): Pair<Float, Float> {
         val bounds = game.window.bounds

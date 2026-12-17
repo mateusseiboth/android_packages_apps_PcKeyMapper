@@ -10,10 +10,17 @@ import org.lineageos.pckeymapper.core.KeyMapEngine
  * starts on another button belongs to [rest] until the mouse goes up, so a left click in the middle of a right
  * drag stays part of that drag. The system hands over a whole source, never one button, which is why the rest
  * of the mouse has to be routed here too.
+ *
+ * The source is taken on the whole display, so a press that starts where the game is not seen (outside its
+ * window, or over a window drawn above it: the taskbar, the Start menu, a panel, another app) belongs to
+ * [outside] up to its release, whatever the button, and the hover and the wheel there go to [outside] too.
  */
 class MouseTouchRouter(
     private val engine: KeyMapEngine,
     private val rest: MouseRest,
+    private val outside: MouseRest,
+    /** Whether the game is the window seen at the event's place. */
+    private val isOverGame: (MotionEvent) -> Boolean,
     /** Where the event is, as fractions of the game window. */
     private val placeOf: (MotionEvent) -> Pair<Float, Float>,
 ) {
@@ -28,6 +35,7 @@ class MouseTouchRouter(
     fun release() {
         engine.mouseTouchUp()
         rest.release()
+        outside.release()
         gesture = ::routeLoose
     }
 
@@ -39,6 +47,7 @@ class MouseTouchRouter(
         val action = event.actionMasked
         if (action == MotionEvent.ACTION_DOWN) return startGesture(event)
         if (action !in LOOSE_ACTIONS) return
+        if (!isOverGame(event)) return outside.onLoose(event)
         if (action == MotionEvent.ACTION_SCROLL && engine.hasWheel) return engine.onWheel(wheelOf(event), event.getAxisValue(MotionEvent.AXIS_HSCROLL))
         rest.onLoose(event)
     }
@@ -48,8 +57,10 @@ class MouseTouchRouter(
         gesture(event)
     }
 
-    private fun findGesture(event: MotionEvent): (MotionEvent) -> Unit =
-        if (event.isButtonPressed(MotionEvent.BUTTON_PRIMARY)) ::routeTouch else rest::onGesture
+    private fun findGesture(event: MotionEvent): (MotionEvent) -> Unit {
+        if (!isOverGame(event)) return outside::onGesture
+        return if (event.isButtonPressed(MotionEvent.BUTTON_PRIMARY)) ::routeTouch else rest::onGesture
+    }
 
     private fun routeTouch(event: MotionEvent) {
         TOUCH_STEPS[event.actionMasked]?.invoke(this, event)
@@ -103,9 +114,11 @@ interface MouseRest {
 
 /**
  * "Mouse clicks as touch": the right and middle buttons, the wheel and the hover stay a mouse, injected back to the
- * game as they came. Injected events all share one device in the dispatcher, the mapped fingers included, and a
- * mouse press there would end the fingers' gesture. So nothing is handed on while a finger is down: hover and the
- * wheel are dropped meanwhile, and a press that starts then is dropped up to its release.
+ * game as they came. In both modes it also takes the whole mouse where the game is not seen, so the taskbar, the
+ * Start menu and other windows get their clicks. Injected events all share one device in the dispatcher, the
+ * mapped fingers included, and a mouse press there would end the fingers' gesture. So nothing is handed on while
+ * a finger is down: hover and the wheel are dropped meanwhile, and a press that starts then is dropped up to its
+ * release.
  */
 class ForwardedMouse(private val engine: KeyMapEngine, private val injector: TouchInjector) : MouseRest {
     /** The last event of the press handed on, kept until its up, so the press can be cancelled. */
