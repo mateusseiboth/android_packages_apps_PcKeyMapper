@@ -157,6 +157,7 @@ object AimCodec : ControlCodec {
             "sensitivity" to aim.sensitivity, "sensitivityY" to aim.sensitivityY,
             Binding.Stick.SLOT to aim.stick?.encode(),
             "fireX" to aim.fireX, "fireY" to aim.fireY, "fire" to aim.fire?.encode(), "releaseKey" to aim.releaseKey?.encode(),
+            "releaseHold" to aim.isReleaseHold,
         )
     }
 
@@ -178,6 +179,8 @@ object AimCodec : ControlCodec {
             fireY = if (hasFire) Geometry.clampUnit(fireY!!) else null,
             fire = fields.readOptional("fire", AimControl.DEFAULT_FIRE) { Binding.parse(it)?.takeUnless { b -> b is Binding.Stick } },
             releaseKey = fields.readOptional("releaseKey", AimControl.DEFAULT_RELEASE_KEY) { Binding.parse(it) as? Binding.Key },
+            // A layout saved before the option keeps the toggle it always had; a new aim control holds.
+            isReleaseHold = fields["releaseHold"] as? Boolean ?: false,
         )
     }
 }

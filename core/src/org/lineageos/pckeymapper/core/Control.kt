@@ -148,7 +148,7 @@ interface Sensitive {
  * The camera: mouse movement drags a finger inside this region. Like BlueStacks' "Aim, Pan and Shoot", the same
  * control fires: [fire] (left click by default) puts a second finger down at the fire point ([fireX], [fireY]) and
  * keeps it there, still, while held, and the camera finger keeps following the mouse. [releaseKey] (X by default)
- * frees the mouse for a moment and brings the aim back.
+ * frees the mouse while it is held ([isReleaseHold]) or, in toggle mode, until it is pressed again.
  */
 data class AimControl(
     override val id: String,
@@ -166,6 +166,8 @@ data class AimControl(
     val fire: Binding? = DEFAULT_FIRE,
     /** Frees the mouse while aiming, and aims again. A keyboard key: the engine reads it next to the aim key. */
     val releaseKey: Binding.Key? = DEFAULT_RELEASE_KEY,
+    /** True: the mouse is free only while [releaseKey] is held. False: the key toggles it. */
+    val isReleaseHold: Boolean = true,
 ) : Control, Sensitive {
     override val kind = KIND
     override val slots = listOf(SLOT_FIRE, SLOT_RELEASE)
@@ -180,6 +182,8 @@ data class AimControl(
     override fun createHandler(env: EngineEnv): ControlHandler = AimHandler(this, env)
 
     override fun withSensitivity(x: Float, y: Float) = copy(sensitivity = x, sensitivityY = y)
+
+    fun withReleaseModeToggled() = copy(isReleaseHold = !isReleaseHold)
 
     override fun findBounds(window: WindowSize) =
         PxRect(left * window.width, top * window.height, right * window.width, bottom * window.height)

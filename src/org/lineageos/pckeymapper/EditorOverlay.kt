@@ -342,6 +342,17 @@ class EditorOverlay(
         refreshAll()
     }
 
+    private fun toggleReleaseMode() {
+        val aim = selected as? AimControl ?: return refreshStatus()
+        profile = profile.replacedControl(aim.withReleaseModeToggled())
+        refreshAll()
+    }
+
+    private fun buildReleaseModeText(): String {
+        val isHold = (selected as? AimControl)?.isReleaseHold ?: true
+        return context.getString(if (isHold) R.string.editor_release_hold else R.string.editor_release_toggle)
+    }
+
     private fun cycleTime() {
         val control = selected ?: return refreshStatus()
         val cycler = TIME_CYCLERS[control.kind] ?: return refreshStatus()
@@ -408,7 +419,9 @@ class EditorOverlay(
     /** The sensitivity, the fire key (or that the fire point is missing) and the key that frees the mouse. */
     private fun buildAimStatus(aim: AimControl): String {
         val fire = if (aim.firePoint == null) context.getString(R.string.editor_aim_fire_unset) else labels.of(aim.fire)
-        return context.getString(R.string.editor_aim_status, aim.sensitivity, aim.sensitivityY, fire, labels.of(aim.releaseKey))
+        val release = labels.of(aim.releaseKey)
+        val status = if (aim.isReleaseHold) R.string.editor_aim_status_hold else R.string.editor_aim_status
+        return context.getString(status, aim.sensitivity, aim.sensitivityY, fire, release)
     }
 
     private fun slotName(slot: String): String = context.getString(SLOT_NAMES.getValue(slot))
@@ -459,6 +472,7 @@ class EditorOverlay(
                 ToolAction(R.string.editor_skill_no_cancel, ToolStyle.PLAIN) { clearPoint(SkillControl.POINT_CANCEL) },
                 ToolAction(R.string.editor_fire_point, ToolStyle.PLAIN) { startPoint(AimControl.POINT_FIRE) },
                 ToolAction(R.string.editor_no_fire_point, ToolStyle.PLAIN) { clearPoint(AimControl.POINT_FIRE) },
+                ToolAction(R.string.editor_release_hold, ToolStyle.PLAIN, KEY_RELEASE_MODE, ::toggleReleaseMode),
             ),
         )
         return LinearLayout(themed).apply {
@@ -857,6 +871,7 @@ class EditorOverlay(
         const val KEY_REPEAT = "repeat"
         const val KEY_DIRECTION = "direction"
         const val KEY_WHEEL = "wheel"
+        const val KEY_RELEASE_MODE = "releaseMode"
         const val KEY_TIME = "time"
         const val KEY_SCHEME = "scheme"
         const val KEY_SCHEME_KEY = "schemeKey"
@@ -878,6 +893,7 @@ class EditorOverlay(
             KEY_REPEAT to { e -> e.buildRepeatText() },
             KEY_DIRECTION to { e -> e.buildDirectionText() },
             KEY_WHEEL to { e -> e.buildWheelText() },
+            KEY_RELEASE_MODE to { e -> e.buildReleaseModeText() },
             KEY_TIME to { e -> e.buildTimeText() },
             KEY_SCHEME to { e -> e.buildSchemeText() },
             KEY_SCHEME_KEY to { e -> e.buildSchemeKeyText() },

@@ -45,6 +45,8 @@
     <string name="editor_skill_no_cancel">Sem ponto de cancelar</string>
     <string name="editor_fire_point">Ponto de tiro</string>
     <string name="editor_no_fire_point">Sem ponto de tiro</string>
+    <string name="editor_release_hold">Soltar mouse: segurar</string>
+    <string name="editor_release_toggle">Soltar mouse: alternar</string>
     <string name="editor_click_point">Clique no lugar do jogo. Esc cancela.</string>
     <string name="editor_skill_status">Habilidade. O ponteiro arrasta o dedo até %1$d%% da janela a partir do ponto central. Use Passo - e Passo + para mudar.</string>
     <string name="label_center">Centro</string>
@@ -64,6 +66,7 @@
     <string name="editor_aim_sensitivity">Sensibilidade da mira x%1$.1f, y%2$.1f. Use Eixo, Sens - e Sens + para mudar.</string>
     <string name="editor_aim_label">Mira x%1$.1f / y%2$.1f</string>
     <string name="editor_aim_status">Sensibilidade da mira x%1$.1f, y%2$.1f. Tiro: %3$s. Soltar mouse: %4$s. Use Definir tecla para as teclas e Ponto de tiro para marcar o botão de tiro.</string>
+    <string name="editor_aim_status_hold">Sensibilidade da mira x%1$.1f, y%2$.1f. Tiro: %3$s. Segure %4$s para usar o mouse. Use Definir tecla para as teclas e Ponto de tiro para marcar o botão de tiro.</string>
     <string name="editor_aim_fire_unset">desligado, sem ponto de tiro</string>
     <string name="editor_axis_both">Eixo: X e Y</string>
     <string name="editor_axis_x">Eixo: X</string>
@@ -99,7 +102,9 @@
     <string name="hint_on">Mapeamento ligado. %1$s abre o editor.</string>
     <string name="hint_aim">Mirando. Pressione %1$s para usar o mouse.</string>
     <string name="hint_aim_release">Mirando. Pressione %1$s ou %2$s para usar o mouse.</string>
+    <string name="hint_aim_release_hold">Mirando. Pressione %1$s ou segure %2$s para usar o mouse.</string>
     <string name="hint_aim_suspended">Mouse solto. Pressione %1$s para voltar a mirar.</string>
+    <string name="hint_aim_suspended_hold">Mouse solto. Solte %1$s para voltar a mirar.</string>
     <string name="hint_paused">Mapeamento pausado. Pressione %1$s para retomar.</string>
 
     <string name="page_subtitle">Use teclado e mouse em jogos de toque.</string>
