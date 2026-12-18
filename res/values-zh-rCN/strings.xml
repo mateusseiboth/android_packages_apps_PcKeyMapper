@@ -38,13 +38,19 @@
     <string name="editor_add_skill">技能</string>
     <string name="slot_skill">技能</string>
     <string name="slot_skill_cancel">取消技能（可选）</string>
+    <string name="slot_fire">开火（按键或鼠标键）</string>
+    <string name="slot_release">释放鼠标</string>
     <string name="editor_skill_center">中心点</string>
     <string name="editor_skill_cancel">取消点</string>
     <string name="editor_skill_no_cancel">无取消点</string>
+    <string name="editor_fire_point">开火点</string>
+    <string name="editor_no_fire_point">无开火点</string>
     <string name="editor_click_point">请在游戏画面上点击位置，按 Esc 取消。</string>
     <string name="editor_skill_status">技能。指针会从中心点向外拖动触点，最大范围为窗口的 %1$d%%。使用“步进 -”和“步进 +”调整。</string>
     <string name="label_center">中心</string>
     <string name="label_cancel">取消</string>
+    <string name="label_fire">开火</string>
+    <string name="label_release">释放鼠标：%1$s</string>
     <string name="editor_assign">设置按键</string>
     <string name="editor_delete">删除</string>
     <string name="editor_aim_key">瞄准键</string>
@@ -57,6 +63,8 @@
     <string name="editor_press_aim_key">请按下用于开关瞄准模式的按键。</string>
     <string name="editor_aim_sensitivity">瞄准灵敏度 x%1$.1f，y%2$.1f。使用“轴向”、“灵敏度 -”和“灵敏度 +”调整。</string>
     <string name="editor_aim_label">瞄准 x%1$.1f / y%2$.1f</string>
+    <string name="editor_aim_status">瞄准灵敏度 x%1$.1f，y%2$.1f。开火：%3$s。释放鼠标：%4$s。使用“设置按键”配置按键，使用“开火点”放置开火按钮位置。</string>
+    <string name="editor_aim_fire_unset">关，无开火点</string>
     <string name="editor_axis_both">轴向：X 和 Y</string>
     <string name="editor_axis_x">轴向：X</string>
     <string name="editor_axis_y">轴向：Y</string>
@@ -90,6 +98,8 @@
 
     <string name="hint_on">按键映射已开启。按 %1$s 打开编辑器。</string>
     <string name="hint_aim">瞄准模式。按 %1$s 切回鼠标指针。</string>
+    <string name="hint_aim_release">瞄准模式。按 %1$s 或 %2$s 使用鼠标。</string>
+    <string name="hint_aim_suspended">鼠标已释放。按 %1$s 恢复瞄准。</string>
     <string name="hint_paused">按键映射已暂停。按 %1$s 恢复。</string>
 
     <string name="page_subtitle">使用键盘和鼠标游玩触控游戏。</string>
