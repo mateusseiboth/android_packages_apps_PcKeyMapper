@@ -63,8 +63,6 @@
     <string name="editor_repeat_off">连发：关</string>
     <string name="editor_repeat_ms">连发：%1$d 毫秒</string>
     <string name="editor_repeat_tag">每 %1$d 毫秒</string>
-    <string name="editor_drag_aim_on">按住拖动瞄准：开</string>
-    <string name="editor_drag_aim_off">按住拖动瞄准：关</string>
     <string name="editor_step_down">步进 -</string>
     <string name="editor_step_up">步进 +</string>
     <string name="editor_direction_vertical">方向：垂直</string>
