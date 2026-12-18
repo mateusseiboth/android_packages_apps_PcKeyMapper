@@ -14,6 +14,11 @@ import org.lineageos.pckeymapper.core.KeyMapEngine
  * The source is taken on the whole display, so a press that starts where the game is not seen (outside its
  * window, or over a window drawn above it: the taskbar, the Start menu, a panel, another app) belongs to
  * [outside] up to its release, whatever the button, and the hover and the wheel there go to [outside] too.
+ *
+ * Over the game, [rest] is the [HiddenMouse] in both modes: the game gets no mouse event at all, not even the
+ * hover. A game that switches its input mode by the last device it heard from (Unreal Engine) would otherwise
+ * stay in mouse mode, and every injected mouse hover would cancel the finger's pointers in the dispatcher. The
+ * pointer is still drawn by the system from the physical mouse.
  */
 class MouseTouchRouter(
     private val engine: KeyMapEngine,
@@ -113,9 +118,9 @@ interface MouseRest {
 }
 
 /**
- * "Mouse clicks as touch": the right and middle buttons, the wheel and the hover stay a mouse, injected back to the
- * game as they came. In both modes it also takes the whole mouse where the game is not seen, so the taskbar, the
- * Start menu and other windows get their clicks. Injected events all share one device in the dispatcher, the
+ * The mouse where the game is not seen (outside its window, or under the taskbar, the Start menu, a panel or
+ * another app), in both modes: every button, the wheel and the hover are injected back as they came, so those
+ * windows get their clicks. It is not used over the game, where the mouse never reaches the game as a mouse. Injected events all share one device in the dispatcher, the
  * mapped fingers included, and a mouse press there would end the fingers' gesture. So nothing is handed on while
  * a finger is down: hover and the wheel are dropped meanwhile, and a press that starts then is dropped up to its
  * release.

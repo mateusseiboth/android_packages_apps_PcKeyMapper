@@ -88,10 +88,11 @@ overlays. The mapping rules live in `core/` (plain Kotlin, no Android) and `src/
 - **Mouse clicks as touch** (switch on the game card, off by default, `mouseTouch` in the profile file): for
   games that ignore the mouse and only take touches. While the mapping runs, outside aim, the left button
   becomes one finger at the pointer (click = tap, drag = swipe), next to the fingers of the mapped keys. The
-  game does not get the left click as a mouse click too. The right and middle buttons, the wheel and the
-  pointer moving stay a mouse; a scroll control with *Wheel* still takes the wheel. The cursor stays on the
-  screen, and the aim takes the mouse as always. Outside the game window, and over windows drawn above it
-  (taskbar, Start menu, panels, other apps), the mouse stays a mouse. It ends on pause, in the editor, when
+  game does not get the left click as a mouse click too, nor any other mouse event: the right and middle
+  buttons do nothing there, the pointer moving is not sent (so a game that follows the last device used,
+  like Unreal Engine ones, stays in touch mode), and the wheel is a short swipe at the pointer (a scroll
+  control with *Wheel* still takes it). The cursor stays on the screen, and the aim takes the mouse as always. Outside the game window, and over windows drawn above it
+  (taskbar, Start menu, panels, other apps), the mouse stays a mouse, with every button. It ends on pause, in the editor, when
   the game leaves the front, when the switch goes off and when the service stops; a finger still down goes up
   then.
 - **Settings** (the app): the list of games with a profile, on/off, sensitivity, the shortcuts, export and
@@ -119,8 +120,8 @@ pauses or resumes the mapping of the game in front. The shortcut keys never reac
    *Scroll* adds a scroll control: drag it to the place to scroll (a list, a map), *Set key* asks for the two
    keys, *Step -* and *Step +* (or the corner) change how far it scrolls, *Direction* picks vertical or
    horizontal and whether it is reversed, *Wheel* lets the mouse wheel scroll there. With no scroll control
-   the wheel keeps doing what it did (a short swipe at the pointer while the mouse is hidden, a mouse wheel
-   with *Mouse clicks as touch*).
+   the wheel keeps doing what it did (a short swipe at the pointer while the mouse is hidden or with
+   *Mouse clicks as touch*).
    *Swipe* adds a swipe: the ring with the dot is where the finger starts, the ring with the arrow is where
    it ends. Drag the body to move both, drag the arrow end to change only B, *Set key* asks for the key and
    *Time* cycles how long the drag takes.
@@ -204,8 +205,10 @@ the path of an injected touch clamps or drops them:
   the screen).
 - **Mouse clicks as touch** (`MouseTouchRouter`): the system hands over the whole mouse source, never one
   button. A press that starts on the left button becomes the mouse finger of the engine (`MOUSE_TOUCH_ID`, past
-  the ids of the mapped fingers); any other press, the hover and the wheel go back to the game with
-  `InputManager.injectInputEvent`, unchanged. Injected events skip the accessibility filter, so they are not
+  the ids of the mapped fingers). Over the game any other press and the hover are dropped (`HiddenMouse`, as
+  in the hidden mouse; injected hover made the dispatcher cancel the finger's pointers and kept games like
+  UE4 in mouse mode, #290) and the wheel is a short swipe. Where the game is not seen they go to the window
+  with `InputManager.injectInputEvent`, unchanged (`ForwardedMouse`). Injected events skip the accessibility filter, so they are not
   taken again. The dispatcher files every injected event under one device (`VIRTUAL_KEYBOARD_ID`), the
   mapped fingers included, and a mouse press there would end the fingers' gesture: so nothing is handed on
   while a finger is down (the hover and the wheel are dropped meanwhile, and a press that starts then is
@@ -346,8 +349,9 @@ the build. It builds no APK.
 - One display (the default one). The wheel only reaches the mapping while the mouse is aiming, hidden from the game or turned into touches; a scroll control then takes it, and without one it is a short swipe at the pointer (mouse hidden only).
 - Injected touches go to whatever is under the finger: a window of another app over the game would get them.
 - With the keyboard and mouse hidden, the mouse turns into one finger outside aim, over the game window: left button = touch (click = tap, drag = swipe), wheel = a short swipe at the pointer. The other buttons do nothing there. Over other windows and the taskbar the mouse works as usual.
-- With *Mouse clicks as touch*, while a mapped key holds a finger down, the game gets no right or middle click,
-  wheel or hover; a right drag that started before a mapped key goes down may be cut short.
+- With *Mouse clicks as touch*, the game gets no right or middle click and no hover; outside the game window,
+  while a mapped key holds a finger down, the window gets no right or middle click, wheel or hover either, and
+  a right drag that started before a mapped key goes down may be cut short.
 - The pointer is hidden only with the frameworks/base commit; without it the cursor stays visible.
 - While aiming, a real touchscreen still reaches the game; the keyboard mapped keys do not.
 - Written without access to a device build: see CLAUDE.md for what has not been run.

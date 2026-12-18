@@ -73,17 +73,13 @@ class SessionController(private val service: KeyMapperService) {
         }
         private val forwarded = ForwardedMouse(engine, injector)
         val mouse = MouseTouchRouter(
-            engine, buildMouseRest(), forwarded,
+            engine, HiddenMouse(engine, handler) { event -> fractionOf(this, event) }, forwarded,
             isOverGame = { event -> isGameUnder(this, event) },
             placeOf = { event -> fractionOf(this, event) },
         )
 
         /** The hidden mouse or "Mouse clicks as touch": outside aim the left button is a finger at the pointer. */
         val isMouseTouch: Boolean get() = profile.isInputHidden || profile.isMouseTouch
-
-        /** Hidden, the game sees no mouse; otherwise everything but the left button goes on to it. */
-        private fun buildMouseRest(): MouseRest =
-            if (profile.isInputHidden) HiddenMouse(engine, handler) { event -> fractionOf(this, event) } else forwarded
 
         init {
             engine.setWindow(findSize(window))
