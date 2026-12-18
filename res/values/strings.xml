@@ -45,6 +45,8 @@
     <string name="editor_skill_no_cancel">No cancel point</string>
     <string name="editor_fire_point">Fire point</string>
     <string name="editor_no_fire_point">No fire point</string>
+    <string name="editor_release_hold">Free mouse: hold</string>
+    <string name="editor_release_toggle">Free mouse: toggle</string>
     <string name="editor_click_point">Click the place on the game. Esc cancels.</string>
     <string name="editor_skill_status">Skill. The pointer drags the finger up to %1$d%% of the window from the center point. Use Step - and Step + to change it.</string>
     <string name="label_center">Center</string>
@@ -64,6 +66,7 @@
     <string name="editor_aim_sensitivity">Aim sensitivity x%1$.1f, y%2$.1f. Use Axis, Sens - and Sens + to change it.</string>
     <string name="editor_aim_label">Aim x%1$.1f / y%2$.1f</string>
     <string name="editor_aim_status">Aim sensitivity x%1$.1f, y%2$.1f. Fire: %3$s. Free mouse: %4$s. Use Set key for the keys and Fire point to place the fire button.</string>
+    <string name="editor_aim_status_hold">Aim sensitivity x%1$.1f, y%2$.1f. Fire: %3$s. Hold %4$s to use the mouse. Use Set key for the keys and Fire point to place the fire button.</string>
     <string name="editor_aim_fire_unset">off, no fire point</string>
     <string name="editor_axis_both">Axis: X and Y</string>
     <string name="editor_axis_x">Axis: X</string>
@@ -99,7 +102,9 @@
     <string name="hint_on">Key mapping on. %1$s opens the editor.</string>
     <string name="hint_aim">Aiming. Press %1$s to use the mouse.</string>
     <string name="hint_aim_release">Aiming. Press %1$s or %2$s to use the mouse.</string>
+    <string name="hint_aim_release_hold">Aiming. Press %1$s or hold %2$s to use the mouse.</string>
     <string name="hint_aim_suspended">Mouse free. Press %1$s to aim again.</string>
+    <string name="hint_aim_suspended_hold">Mouse free. Let go of %1$s to aim again.</string>
     <string name="hint_paused">Key mapping paused. Press %1$s to resume.</string>
 
     <string name="page_subtitle">Play touch games with the keyboard and mouse.</string>

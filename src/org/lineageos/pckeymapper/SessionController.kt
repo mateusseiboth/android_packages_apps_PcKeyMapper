@@ -361,15 +361,21 @@ class SessionController(private val service: KeyMapperService) {
         hint.show(current.window, text, isTouchable = !pointer.isCaptured) { dismissedHints.add(current.window.packageName) }
     }
 
+    private fun releaseHintRes(current: ActiveGame) =
+        if (current.engine.isReleaseHoldMode) R.string.hint_aim_release_hold else R.string.hint_aim_release
+
+    private fun suspendedHintRes(current: ActiveGame) =
+        if (current.engine.isReleaseHoldMode) R.string.hint_aim_suspended_hold else R.string.hint_aim_suspended
+
     private fun buildHintText(current: ActiveGame, settings: KeymapperSettings): String {
         val editorKeys = labels.ofHotkey(settings.editorHotkey)
         val aimKey = labels.ofKey(current.profile.aimToggleKey)
         val releaseKey = current.engine.releaseKey.takeIf { it != KeyCodes.NONE }?.let(labels::ofKey)
         return when {
             current.isPaused -> service.getString(R.string.hint_paused, labels.ofHotkey(settings.pauseHotkey))
-            pointer.isCaptured && releaseKey != null -> service.getString(R.string.hint_aim_release, aimKey, releaseKey)
+            pointer.isCaptured && releaseKey != null -> service.getString(releaseHintRes(current), aimKey, releaseKey)
             pointer.isCaptured -> service.getString(R.string.hint_aim, aimKey)
-            current.engine.isAimSuspended && releaseKey != null -> service.getString(R.string.hint_aim_suspended, releaseKey)
+            current.engine.isAimSuspended && releaseKey != null -> service.getString(suspendedHintRes(current), releaseKey)
             else -> service.getString(R.string.hint_on, editorKeys)
         }
     }

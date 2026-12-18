@@ -38,7 +38,9 @@ overlays. The mapping rules live in `core/` (plain Kotlin, no Android) and `src/
     the aim does not fire (profiles saved before this have none).
     Its *release key* (*X* by default, a keyboard key) frees the mouse for a moment, the way BlueStacks' "release
     mouse" key does: both aim fingers lift, the pointer comes back and clicks work as they do outside aim (a mouse,
-    or touches with *Mouse clicks as touch*). The same key aims again. It only acts while aiming or freed, never
+    or touches with *Mouse clicks as touch*). In *hold* mode (the default for a new aim) the mouse is free only while
+    the key is held and the aim comes back when it is let go; in *toggle* mode the same key aims again on its next
+    press. The *Free mouse* button of the editor switches the mode. It only acts while aiming or freed, never
     reaches the game and puts no finger down; a key another control of the layout uses stays that control's.
   - *Scroll*: a short drag of one finger, centered on a point, along one axis. Two keys (up or left, down or
     right) and the mouse wheel start it; a held key keeps scrolling. The length of one scroll (*Step*), the
@@ -115,7 +117,8 @@ pauses or resumes the mapping of the game in front. The shortcut keys never reac
    *Repeat* (with a tap selected) turns on autofire: off, 50, 100 or 200 ms. While the key is held, the finger
    goes down and up again at that interval. `Delete` removes a control.
    With an aim selected, *Set key* asks for the fire binding (click a mouse button or press a key) and then the
-   release key (Esc keeps only the first); *Fire point* waits for a click on the game's fire button and *No fire
+   release key (Esc keeps only the first); *Free mouse: hold* / *Free mouse: toggle* switches how the release key
+   works; *Fire point* waits for a click on the game's fire button and *No fire
    point* removes it. The fire point shows as a ring with a dot, labelled with the fire key.
    *Scroll* adds a scroll control: drag it to the place to scroll (a list, a map), *Set key* asks for the two
    keys, *Step -* and *Step +* (or the corner) change how far it scrolls, *Direction* picks vertical or
@@ -251,8 +254,12 @@ the path of an injected touch clamps or drops them:
 - **Releasing the mouse while aiming**: the aim's `releaseKey` (default `key:52`, X; absent means X, null means
   none) is read by `KeyMapEngine` next to the aim key, before the mapped keys, only while aiming or freed and only
   when no control of the layout maps that key. Pressing it turns the aim off and remembers that it was freed
-  (`isAimSuspended`, the hint says which key aims again); pressing it again turns the aim on. Its key up is taken
-  too, so the game never sees it. The aim key also aims again from there.
+  (`isAimSuspended`, the hint says which key aims again); in toggle mode pressing it again turns the aim on. With
+  `releaseHold: true` (the aim's `isReleaseHold`) the key down frees the mouse and the key up aims again; the mode
+  is read at the key down, auto-repeat is ignored, and the key up does nothing when the aim key, a layout switch,
+  pause or leaving the game already ended the freed state (`releaseAll` clears it). A profile saved before the
+  option has no `releaseHold` and loads as toggle; a new aim control holds. Its key up is taken too, so the game
+  never sees it. The aim key also aims again from there.
   The mouse's side buttons (back and forward) also reach the system as `KEYCODE_BACK` and
   `KEYCODE_FORWARD` key events of the mouse source (`synthesizeButtonKeys` in `CursorInputMapper`), which the key
   filter of the service does not see (it takes keyboard sources only), so the game gets Back too: map the left,

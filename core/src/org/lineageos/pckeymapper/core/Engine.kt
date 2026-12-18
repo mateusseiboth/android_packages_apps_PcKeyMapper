@@ -568,12 +568,18 @@ class KeyMapEngine(
 
     // The release key last pressed, so its key up is taken even if the layout changed while it was held.
     private var heldReleaseKey = KeyCodes.NONE
+    private var isReleaseHeld = false
 
     val isAimActive: Boolean get() = aimActive
     val hasAim: Boolean get() = controls.any { it is AimControl }
 
     /** True while the release key freed the mouse: the same key aims again. */
     val isAimSuspended: Boolean get() = aimSuspended
+
+    private val isReleaseHold: Boolean get() = controls.firstNotNullOfOrNull { it as? AimControl }?.isReleaseHold ?: false
+
+    /** True when the release key frees the mouse only while it is held (the mode of the press while freed). */
+    val isReleaseHoldMode: Boolean get() = (aimSuspended && isReleaseHeld) || (!aimSuspended && isReleaseHold)
 
     /** The release key of the layout's aim, KeyCodes.NONE when it has none. */
     val releaseKey: Int get() = controls.firstNotNullOfOrNull { (it as? AimControl)?.releaseKey }?.keyCode ?: KeyCodes.NONE
@@ -639,18 +645,41 @@ class KeyMapEngine(
 
     /**
      * Frees the mouse (both aim fingers up, pointer back, clicks as usual outside aim) or aims again. Nothing reaches
-     * the game: the key is taken and no finger goes down for it.
+     * the game: the key is taken and no finger goes down for it. In toggle mode a press flips it; in hold mode the
+     * press frees the mouse and the release aims again. The mode is read at the press, so the release of a held key
+     * follows it even if the layout changed meanwhile.
      */
     private fun onReleaseKey(keyCode: Int, isDown: Boolean): Boolean {
         val isRepeat = isDown && !held.add(RELEASE_KEY)
         if (!isDown) held.remove(RELEASE_KEY)
-        if (!isDown || isRepeat) return true
-        heldReleaseKey = keyCode
+        if (isRepeat) return true
+        if (isDown) {
+            heldReleaseKey = keyCode
+            isReleaseHeld = isReleaseHold
+        }
+        RELEASE_STEPS.getValue(isReleaseHeld to isDown)(this)
+        return true
+    }
+
+    private fun toggleAimFree() {
         isAimForcedByLook = false
         val isFreeing = aimActive
         setAimActive(!isFreeing)
         aimSuspended = isFreeing
-        return true
+    }
+
+    private fun freeAim() {
+        if (!aimActive) return
+        isAimForcedByLook = false
+        setAimActive(false)
+        aimSuspended = true
+    }
+
+    /** Does nothing when the aim was not freed by the key (the aim key, a layout change or a lost focus got there first). */
+    private fun resumeAim() {
+        if (!aimSuspended) return
+        aimSuspended = false
+        setAimActive(true)
     }
 
     private fun onSchemeKey(isDown: Boolean): Boolean {
@@ -792,6 +821,14 @@ class KeyMapEngine(
     }
 
     companion object {
+        /** What the release key does, by (hold mode, key down): toggle flips on the press, hold frees and aims again. */
+        private val RELEASE_STEPS: Map<Pair<Boolean, Boolean>, (KeyMapEngine) -> Unit> = mapOf(
+            (false to true) to KeyMapEngine::toggleAimFree,
+            (false to false) to { _ -> },
+            (true to true) to KeyMapEngine::freeAim,
+            (true to false) to KeyMapEngine::resumeAim,
+        )
+
         /** Beyond the ids of the pool, so the mouse finger never takes one of a mapped key. */
         const val MOUSE_TOUCH_ID = 20
 
