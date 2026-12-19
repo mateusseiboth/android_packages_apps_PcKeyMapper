@@ -558,6 +558,12 @@ class KeyMapEngine(
     private var window = WindowSize(0f, 0f)
     private var aimActive = false
     private val env = EngineEnv(surface, PointerPool(), { window }, { aimActive }, profile.sensitivity, clock, ::onLookChanged)
+
+    /**
+     * The mouse as one finger (outside aim). It takes the lowest free id of the pool like a mapped control, so a lone
+     * click is pointer 0 as on a touchscreen: Unreal Engine games drop touches with an index of 10 and up (#290).
+     */
+    private val mouseFinger = HeldFinger(env)
     private var controls: List<Control> = profile.controls
     private var handlers: List<ControlHandler> = buildHandlers()
     private var byBinding: Map<Binding, List<ControlHandler>> = buildRoutes()
@@ -785,17 +791,21 @@ class KeyMapEngine(
         setAimActive(false)
     }
 
-    /** The mouse as one finger (outside aim): x and y are fractions of the window. Ignored while aiming. */
+    /**
+     * The mouse as one finger (outside aim): x and y are fractions of the window. Ignored while aiming, and dropped
+     * up to its release when all ten fingers are held already.
+     */
     fun mouseTouchDown(x: Float, y: Float) {
         if (aimActive) return
-        surface.down(MOUSE_TOUCH_ID, x.coerceIn(0f, 1f), y.coerceIn(0f, 1f))
+        mouseFinger.press(x.coerceIn(0f, 1f), y.coerceIn(0f, 1f))
     }
 
-    fun mouseTouchMove(x: Float, y: Float) = surface.move(MOUSE_TOUCH_ID, x.coerceIn(0f, 1f), y.coerceIn(0f, 1f))
+    fun mouseTouchMove(x: Float, y: Float) = mouseFinger.moveTo(x.coerceIn(0f, 1f), y.coerceIn(0f, 1f))
 
-    fun mouseTouchUp() = surface.up(MOUSE_TOUCH_ID)
+    /** Lifts the mouse finger and gives its id back. Every end of a mouse touch comes here: up, cancel, aim, stop. */
+    fun mouseTouchUp() = mouseFinger.lift()
 
-    val isMouseTouching: Boolean get() = surface.isDown(MOUSE_TOUCH_ID)
+    val isMouseTouching: Boolean get() = mouseFinger.isDown
 
     /** True while any finger is down: a mapped control's or the mouse's. */
     val hasFingersDown: Boolean get() = !surface.isEmpty
@@ -828,9 +838,6 @@ class KeyMapEngine(
             (true to true) to KeyMapEngine::freeAim,
             (true to false) to KeyMapEngine::resumeAim,
         )
-
-        /** Beyond the ids of the pool, so the mouse finger never takes one of a mapped key. */
-        const val MOUSE_TOUCH_ID = 20
 
         // Stands for the aim toggle key in the held set (key code 0 is never a real key).
         const val AXIS_ON_AT = 0.6f

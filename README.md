@@ -207,8 +207,9 @@ the path of an injected touch clamps or drops them:
   relative events of that source, and the aim then keeps working (those events only aim, they have no place on
   the screen).
 - **Mouse clicks as touch** (`MouseTouchRouter`): the system hands over the whole mouse source, never one
-  button. A press that starts on the left button becomes the mouse finger of the engine (`MOUSE_TOUCH_ID`, past
-  the ids of the mapped fingers). Over the game any other press and the hover are dropped (`HiddenMouse`, as
+  button. A press that starts on the left button becomes the mouse finger of the engine. It takes the lowest
+  free id of the same pool as the mapped fingers and gives it back on its release, so a lone click is pointer 0:
+  Unreal Engine games drop touches with an index of 10 and up (#290). Over the game any other press and the hover are dropped (`HiddenMouse`, as
   in the hidden mouse; injected hover made the dispatcher cancel the finger's pointers and kept games like
   UE4 in mouse mode, #290) and the wheel is a short swipe. Where the game is not seen they go to the window
   with `InputManager.injectInputEvent`, unchanged (`ForwardedMouse`). Injected events skip the accessibility filter, so they are not
