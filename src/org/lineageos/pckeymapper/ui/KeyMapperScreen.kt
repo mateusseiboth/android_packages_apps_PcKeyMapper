@@ -16,14 +16,17 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -119,7 +122,8 @@ fun KeyMapperScreen(
     val games = profiles.values.sortedBy { it.label.lowercase() }
     val onAdd = { isAdding = true }
 
-    BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
+    // Clear of the system bars: the top status bar of the two-bar layout covers a maximized or fullscreen window.
+    BoxWithConstraints(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing), contentAlignment = Alignment.TopCenter) {
         val isWide = maxWidth >= TWO_COLUMN_WIDTH
         Column(Modifier.widthIn(max = PAGE_MAX_WIDTH).fillMaxSize().verticalScroll(rememberScrollState()).padding(PAGE_PADDING)) {
             PageHeader(Icons.Filled.SportsEsports, stringResource(R.string.app_name), stringResource(R.string.page_subtitle)) {
