@@ -5,7 +5,6 @@ import android.app.ActivityTaskManager
 import android.app.WindowConfiguration
 import android.graphics.PointF
 import android.graphics.Rect
-import android.view.Display
 
 /** The app window that has the focus: who it is and where it is on the screen. */
 data class GameWindow(val packageName: String, val taskId: Int, val displayId: Int, val bounds: Rect) {
@@ -14,18 +13,21 @@ data class GameWindow(val packageName: String, val taskId: Int, val displayId: I
 }
 
 class GameWindowTracker(private val ownPackage: String) {
-    /** The focused app window, or null when the focus is on the desktop, the launcher or this app. */
+    /**
+     * The focused app window of the display that has the keyboard, on any display, or null when that focus is on
+     * the desktop, the launcher or this app. Every display has a focused task of its own; `getTasks` lists the
+     * visible focused ones first, display by display from the top one, and the display with the input focus is
+     * the top one (`RunningTasks`, `RootWindowContainer.updateFocusedWindowLocked`).
+     */
     fun findFocused(): GameWindow? {
         val tasks = runCatching { ActivityTaskManager.getInstance().getTasks(MAX_TASKS) }.getOrNull()
-        return tasks?.firstOrNull(::isCandidate)?.let(::buildWindow)
+        val focused = tasks?.firstOrNull { it.isFocused && it.isVisible } ?: return null
+        return focused.takeIf(::isCandidate)?.let(::buildWindow)
     }
 
     private fun isCandidate(task: ActivityManager.RunningTaskInfo): Boolean {
         val packageName = task.topActivity?.packageName ?: return false
-        return task.isFocused &&
-            task.isVisible &&
-            task.displayId == Display.DEFAULT_DISPLAY &&
-            task.topActivityType == WindowConfiguration.ACTIVITY_TYPE_STANDARD &&
+        return task.topActivityType == WindowConfiguration.ACTIVITY_TYPE_STANDARD &&
             packageName != ownPackage &&
             packageName !in IGNORED_PACKAGES
     }

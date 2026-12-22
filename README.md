@@ -161,7 +161,7 @@ Everything below was checked in this tree's source (frameworks/base and framewor
 The app is platform signed, so it holds `INJECT_EVENTS`. The engine produces frames (which finger goes
 down, moves or up, with the full list of fingers) and `TouchInjector` turns each into one multi-pointer
 `MotionEvent` (`SOURCE_TOUCHSCREEN`, `TOOL_TYPE_FINGER`, `ACTION_POINTER_DOWN/UP` with the pointer index,
-pointer ids chosen by the engine and kept from down to up), injected asynchronously on the default display.
+pointer ids chosen by the engine and kept from down to up), injected asynchronously on the game's display.
 
 Why not a virtual touchscreen through uinput: it needs a native helper with access to `/dev/uinput`,
 sepolicy, a display association for the new device and a build of C++ code, for the same result. The
@@ -233,7 +233,7 @@ the path of an injected touch clamps or drops them:
   game starting or stopping (focus gone, another app, the profile changed) and on every refresh (window events
   and the one second poll), so a change that was missed mends itself. A source change is remembered only once
   the system took it. The cursor and the mouse speed belong to the display and outlive the app: the service puts
-  them back when it starts (a run that died while aiming), when it stops or is destroyed, and from its uncaught
+  them back on every display when it starts (a run that died while aiming), when it stops or is destroyed, and from its uncaught
   exception handler before the process dies.
 - **Fingers on the way out**: stopping, pausing, leaving the game and switching layouts lift every finger with
   ordinary ups. The uncaught exception handler first cancels the fingers still down (`TouchInjector.cancelOpen`,
@@ -283,7 +283,10 @@ Windows of this type, added from the accessibility service, sit at layer 31 in `
 the navigation bar and taskbar (24) and any app window, in fullscreen and in freeform (desktop mode), and
 need no overlay permission. The editor covers the display, never takes the focus (the game keeps it and
 keys reach the editor through the service) and is touchable; the hint is a small window that lets touches
-through while the mouse is captured.
+through while the mouse is captured. Every overlay goes on the game's display: the service's own window manager
+only holds the overlay token of the default display, so the editor, the hint, the key labels and the layout note
+are added through `createDisplayContext` of the game's display, and the editor follows the game when it moves to
+another display (#507).
 
 Colors: the settings screen follows the system theme (`KeyMapperTheme` wraps it in a `Surface`, so text outside
 a card also gets the scheme's content color). The overlays sit over a game, so they do not follow the theme:
@@ -315,8 +318,9 @@ gesture controls does not wake the device 66 times a second while nothing happen
 
 ### Which game is in front, and where
 
-`ActivityTaskManager.getTasks` (`REAL_GET_TASKS`): the focused, visible standard task of the default
-display, with `topActivityMainWindowFrame` (the window without the caption) or the task bounds. Controls
+`ActivityTaskManager.getTasks` (`REAL_GET_TASKS`): the focused, visible standard task of the display that has
+the keyboard, on any display (every display has a focused task; `getTasks` lists them first, from the top
+display, and the display with the input focus is the top one), with `topActivityMainWindowFrame` (the window without the caption) or the task bounds. Controls
 are saved as fractions of that window, so a profile follows the window when it moves or is resized (the
 service looks again on every accessibility window event and once a second while a profile is enabled).
 
@@ -363,7 +367,7 @@ the build. It builds no APK.
 ## Limits
 
 - Needs the accessibility service on. Some games or anti-cheat checks look at it.
-- One display (the default one). The wheel only reaches the mapping while the mouse is aiming, hidden from the game or turned into touches; a scroll control then takes it, and without one it is a short swipe at the pointer (mouse hidden only).
+- The game on any display, one game at a time: the one on the display that has the keyboard. The wheel only reaches the mapping while the mouse is aiming, hidden from the game or turned into touches; a scroll control then takes it, and without one it is a short swipe at the pointer (mouse hidden only).
 - Injected touches go to whatever is under the finger: a window of another app over the game would get them.
 - With the keyboard and mouse hidden, the mouse turns into one finger outside aim, over the game window: left button = touch (click = tap, drag = swipe), wheel = a short swipe at the pointer. The other buttons do nothing there. Over other windows and the taskbar the mouse works as usual.
 - With *Mouse clicks as touch*, the game gets no right or middle click and no hover; outside the game window,

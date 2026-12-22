@@ -5,8 +5,8 @@ import android.hardware.input.InputManager
 /**
  * What aiming needs from the pointer: raw mouse movement (no acceleration) and no cursor on the screen.
  * The state belongs to the display, not to the app: it stays until set back, even when the app dies. So
- * [restore] runs whenever the aim ends, and [reset] puts the display back when the service starts or stops,
- * whatever this object remembers.
+ * [restore] runs whenever the aim ends, and [reset] puts every display back when the service starts or stops,
+ * whatever this object remembers (the game may have been on any of them).
  */
 class PointerControl(private val inputManager: InputManager) {
     private var capturedDisplay: Int? = null
@@ -27,10 +27,10 @@ class PointerControl(private val inputManager: InputManager) {
         apply(displayId, isCaptured = false)
     }
 
-    /** The cursor and the normal mouse speed back on [displayId], also when an earlier run of the app left them off. */
-    fun reset(displayId: Int) {
+    /** The cursor and the normal mouse speed back on every display of [displayIds], also when an earlier run of the app left them off. */
+    fun reset(displayIds: List<Int>) {
         capturedDisplay = null
-        apply(displayId, isCaptured = false)
+        displayIds.forEach { apply(it, isCaptured = false) }
     }
 
     private fun apply(displayId: Int, isCaptured: Boolean) {

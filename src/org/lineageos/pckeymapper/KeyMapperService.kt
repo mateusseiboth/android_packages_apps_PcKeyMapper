@@ -1,8 +1,9 @@
 package org.lineageos.pckeymapper
 
 import android.accessibilityservice.AccessibilityService
+import android.content.Context
+import android.hardware.display.DisplayManager
 import android.hardware.input.InputManager
-import android.view.Display
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -69,7 +70,7 @@ class KeyMapperService : AccessibilityService() {
         val previous = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, error ->
             runCatching { instance?.session?.cancelTouches() }
-            runCatching { pointer.reset(Display.DEFAULT_DISPLAY) }
+            runCatching { pointer.reset(findDisplayIds()) }
             previous?.uncaughtException(thread, error)
         }
     }
@@ -85,6 +86,19 @@ class KeyMapperService : AccessibilityService() {
         serviceInfo = info
         return true
     }
+
+    /**
+     * A context whose windows of type TYPE_ACCESSIBILITY_OVERLAY go on [displayId], the display of the game. The
+     * service itself only adds them to the default display: its window manager carries the overlay token of that
+     * display, and `createDisplayContext` gives one with the token of the other display.
+     */
+    fun createOverlayContext(displayId: Int): Context {
+        val display = getSystemService(DisplayManager::class.java).getDisplay(displayId) ?: return this
+        return createDisplayContext(display)
+    }
+
+    /** Every display there is now: the cursor and the mouse speed belong to each of them. */
+    fun findDisplayIds(): List<Int> = getSystemService(DisplayManager::class.java).displays.map { it.displayId }
 
     fun requestEditor(packageName: String) {
         session?.requestEditor(packageName)
