@@ -330,6 +330,14 @@ everything works and only the cursor stays on screen while aiming. The hidden st
 the app sets it back when the aim ends, the game loses the focus, the service stops or starts again, and before
 the app process dies of an exception.
 
+### The game hub reads which games have a profile
+
+Many games never set Android's game category, so the game hub (PcGames) also lists every app that has a
+profile here. `ProfilesProvider` (`content://org.lineageos.pckeymapper.profiles/packages`, column `package`)
+gives their package names, behind the signature permission
+`org.lineageos.pckeymapper.permission.READ_PROFILES`. It reads the same `KeyMapperStore` as the settings, so a
+profile saved or deleted shows in the hub the next time it reads the list.
+
 ## Files
 
 ```
@@ -338,7 +346,8 @@ core/src/.../core/   Keys (key codes, hotkeys, bindings), Geometry, Control (tap
                      MiniJson, ProfileCodec (profile and settings files)
 src/.../             KeyMapperService (accessibility service), SessionController (what runs now),
                      TouchInjector, MouseTouchRouter, PointerControl, InputHider, GameWindowTracker, KeyMapperStore, ServiceEnabler,
-                     EditorOverlay, HintOverlay, SchemeToast, LabelsOverlay, ControlLabels, BindingLabels, MainActivity, ui/ (Compose settings)
+                     EditorOverlay, HintOverlay, SchemeToast, LabelsOverlay, ControlLabels, BindingLabels, MainActivity, ui/ (Compose settings),
+                     ProfilesProvider (the games with a profile, for the game hub)
 etc/                 privapp permissions
 tools/typecheck.sh   compiles core and src on the host, no Android build
 ```

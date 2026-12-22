@@ -11,6 +11,11 @@
     <!-- Turns on its own accessibility service (keys and mouse come through it). Privileged. -->
     <uses-permission android:name="android.permission.WRITE_SECURE_SETTINGS" />
 
+    <!-- Reading which games have a profile (ProfilesProvider): the game hub, signed like this app. -->
+    <permission
+        android:name="org.lineageos.pckeymapper.permission.READ_PROFILES"
+        android:protectionLevel="signature" />
+
     <!-- The list of games to choose from in the settings. -->
     <queries>
         <intent>
@@ -49,5 +54,11 @@
                 android:name="android.accessibilityservice"
                 android:resource="@xml/accessibility_service" />
         </service>
+
+        <provider
+            android:name=".ProfilesProvider"
+            android:authorities="org.lineageos.pckeymapper.profiles"
+            android:exported="true"
+            android:readPermission="org.lineageos.pckeymapper.permission.READ_PROFILES" />
     </application>
 </manifest>
