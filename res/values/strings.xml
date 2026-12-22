@@ -11,8 +11,10 @@
     <string name="mouse_back">Mouse back</string>
     <string name="mouse_forward">Mouse forward</string>
     <string name="mouse_other">Mouse button</string>
+    <string name="wheel_up">Wheel up</string>
+    <string name="wheel_down">Wheel down</string>
 
-    <string name="slot_key">Tap (key or mouse button)</string>
+    <string name="slot_key">Tap (key, mouse button or wheel)</string>
     <string name="slot_up">Up</string>
     <string name="slot_left">Left</string>
     <string name="slot_down">Down</string>
@@ -38,7 +40,7 @@
     <string name="editor_add_skill">Skill</string>
     <string name="slot_skill">the skill</string>
     <string name="slot_skill_cancel">cancelling the skill (optional)</string>
-    <string name="slot_fire">firing (key or mouse button)</string>
+    <string name="slot_fire">firing (key, mouse button or wheel)</string>
     <string name="slot_release">freeing the mouse</string>
     <string name="editor_skill_center">Center point</string>
     <string name="editor_skill_cancel">Cancel point</string>
@@ -62,6 +64,7 @@
     <string name="editor_close">Close</string>
     <string name="editor_idle">Drag to move, drag the corner to resize. Aim key: %1$s.</string>
     <string name="editor_press_key">Press the key for %1$s.</string>
+    <string name="editor_press_key_or_wheel">Press the key for %1$s, or turn the mouse wheel.</string>
     <string name="editor_press_aim_key">Press the key that turns aiming on and off.</string>
     <string name="editor_aim_sensitivity">Aim sensitivity x%1$.1f, y%2$.1f. Use Axis, Sens - and Sens + to change it.</string>
     <string name="editor_aim_label">Aim x%1$.1f / y%2$.1f</string>

@@ -568,6 +568,11 @@ class KeyMapEngine(
     private var handlers: List<ControlHandler> = buildHandlers()
     private var byBinding: Map<Binding, List<ControlHandler>> = buildRoutes()
     private val held = mutableSetOf<Binding>()
+
+    /** Wheel up and wheel down as bindings: each notch is one tap of its own. */
+    private val wheelTaps: Map<Binding.Wheel, WheelTaps> =
+        Binding.Wheel.ALL.associateWith { WheelTaps(it) { binding, isDown -> dispatchBinding(binding, isDown) } }
+    private val wheelNotches = WheelNotches()
     private var isLookActive = false
     private var isAimForcedByLook = false
     private var aimSuspended = false
@@ -594,11 +599,13 @@ class KeyMapEngine(
     var schemeIndex: Int = profile.activeIndex
         private set
 
-    /** Autofire and gestures need the fast tick while they run. */
-    val needsFastTick: Boolean get() = controls.any { it.isTimed }
+    /** Autofire, gestures and the taps of the wheel need the fast tick while they run. */
+    val needsFastTick: Boolean get() = controls.any { it.isTimed } || isWheelTapping
 
-    /** True while some handler needs the tick. When it is false the host can stop its timer until the next input. */
-    val isBusy: Boolean get() = handlers.any { it.isActive }
+    /** True while some handler or a wheel tap needs the tick. When it is false the host can stop its timer until the next input. */
+    val isBusy: Boolean get() = handlers.any { it.isActive } || isWheelTapping
+
+    private val isWheelTapping: Boolean get() = wheelTaps.values.any { it.isBusy }
 
     /** True while a control follows the pointer, so the host has to forward the mouse position. */
     val wantsPointer: Boolean get() = handlers.any { it.wantsPointer }
@@ -606,8 +613,14 @@ class KeyMapEngine(
     /** The pointer moved to ([x], [y]) in fractions of the window. */
     fun onPointer(x: Float, y: Float) = handlers.forEach { it.onPointer(x, y) }
 
-    /** True when a control takes the wheel: it then goes to that control instead of anywhere else. */
-    val hasWheel: Boolean get() = handlers.any { it.takesWheel }
+    /**
+     * True when the mapping takes a turn of the wheel this way ([vertical] positive is up): a binding on that direction
+     * of the wheel, or a control that takes the wheel. It then goes there instead of anywhere else.
+     */
+    fun isTakingWheel(vertical: Float): Boolean = findWheelBinding(vertical) != null || handlers.any { it.takesWheel }
+
+    /** The direction of the wheel of [vertical], when a control of the layout is bound to it. */
+    private fun findWheelBinding(vertical: Float): Binding.Wheel? = Binding.Wheel.of(vertical)?.takeIf { byBinding.containsKey(it) }
 
     private fun buildHandlers(): List<ControlHandler> = controls.map { it.createHandler(env) }
 
@@ -701,6 +714,7 @@ class KeyMapEngine(
     private fun switchScheme(index: Int) {
         if (index == schemeIndex) return
         handlers.forEach { it.releaseAll() }
+        clearWheel()
         schemeIndex = index
         controls = profile.schemes[index].controls
         handlers = buildHandlers()
@@ -759,9 +773,25 @@ class KeyMapEngine(
         return true
     }
 
-    /** The wheel goes to the first control that takes it, and only to that one. */
+    /**
+     * A direction of the wheel bound as a key taps once per notch. Otherwise the wheel goes to the first control that
+     * takes it, and only to that one.
+     */
     fun onWheel(vertical: Float, horizontal: Float) {
+        val binding = findWheelBinding(vertical) ?: return routeWheelToControl(vertical, horizontal)
+        wheelTaps.getValue(binding).add(wheelNotches.add(vertical), env.clock())
+    }
+
+    private fun routeWheelToControl(vertical: Float, horizontal: Float) {
+        wheelNotches.reset()
         handlers.firstOrNull { it.takesWheel }?.onWheel(vertical, horizontal)
+    }
+
+    /** Taps waiting or down are dropped, and their presses with them: the controls already let go. */
+    private fun clearWheel() {
+        wheelTaps.values.forEach { it.clear() }
+        wheelNotches.reset()
+        held.removeAll { it is Binding.Wheel }
     }
 
     /**
@@ -810,7 +840,10 @@ class KeyMapEngine(
     /** True while any finger is down: a mapped control's or the mouse's. */
     val hasFingersDown: Boolean get() = !surface.isEmpty
 
-    fun onTick(now: Long) = handlers.forEach { it.onTick(now) }
+    fun onTick(now: Long) {
+        wheelTaps.values.forEach { it.advance(now) }
+        handlers.forEach { it.onTick(now) }
+    }
 
     fun setAimActive(active: Boolean) {
         if (aimActive == active) return
@@ -822,6 +855,7 @@ class KeyMapEngine(
 
     fun releaseAll() {
         handlers.forEach { it.releaseAll() }
+        clearWheel()
         mouseTouchUp()
         held.clear()
         aimActive = false

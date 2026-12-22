@@ -72,6 +72,14 @@ overlays. The mapping rules live in `core/` (plain Kotlin, no Android) and `src/
   - Mouse buttons are mapped like keys (a tap control assigned to *Left click* fires while aiming). A held tap
     keeps its finger still on its button while the mouse keeps moving the aim's finger, the same way the aim's own
     fire works. Use one or the other for the same button: with both, two fingers go down.
+  - *Wheel up* and *Wheel down* are two more bindings, apart from each other (for example the next and the
+    previous weapon). They go in the slot of a tap, the aim's fire, a skill and its cancel, and a swipe: turn the
+    wheel while *Set key* waits for that slot. Each notch is one tap of the control (down 30 ms, then up, at least
+    30 ms before the next); a fast spin taps once per notch, the notches that come faster wait in a line (up to 8),
+    so none is lost and none becomes a held press. High resolution wheels count whole notches. A bound direction
+    of the wheel never reaches the game as a scroll and goes before a scroll or pinch control with *Wheel* on; the
+    other direction keeps working as before. Like mouse buttons, the wheel reaches the mapping while aiming (and
+    outside aim with the mouse hidden or *Mouse clicks as touch*). The key labels show *Wheel up* or *Wheel down*.
   - Several fingers at once with stable pointer ids: moving with the joystick while aiming and firing.
 - **Hint** at the top of the game window: which mode is on and how to open the editor. It fades by itself
   and has a close button; it can be turned off in the settings.
@@ -111,7 +119,8 @@ pauses or resumes the mapping of the game in front. The shortcut keys never reac
    `Ctrl + Shift + K`.
 3. *Joystick*, *Tap* and *Aim* add a control. Drag it over the game's button or stick, drag the corner to
    resize. *Set key* asks for the key of the selected control (the four directions in turn for a joystick;
-   for a tap you can click a mouse button instead). *Aim key* sets the key that toggles the aim.
+   for a tap you can click a mouse button or turn the mouse wheel up or down instead). *Aim key* sets the key
+   that toggles the aim.
    *Sens -* and *Sens +* change the sensitivity of the selected aim control. The *Axis* button picks what they
    change: X, Y or both (the aim label shows `x` and `y`).
    *Repeat* (with a tap selected) turns on autofire: off, 50, 100 or 200 ms. While the key is held, the finger
@@ -252,6 +261,16 @@ the path of an injected touch clamps or drops them:
   fire finger stays down through it. Aim off, the release key, pause, leaving the game and a crash (the cancel
   above) lift the fire finger of a mouse button like any other; one on a key stays while the key is held.
   The `dragAim` option of tap controls written by earlier builds (a drag shot) is ignored on load.
+- **Wheel as two bindings**: `wheel:1` (up) and `wheel:-1` (down) in a binding field of the profile file, next to
+  `key:`, `mouse:`, `pad:` and `axis:`. Profiles without them load as before; a build without wheel bindings reads
+  such a field as not set. `KeyMapEngine.onWheel` sends a bound direction to `WheelTaps` (`core/Wheel.kt`) and only
+  the other direction to a control with *Wheel* on. `WheelNotches` adds up the parts of a notch that high
+  resolution wheels send and splits a value of several notches. Each notch is a press and a release of the binding
+  through the same route as a key, timed by the engine tick (the fast one, 15 ms, while taps are waiting), so a
+  game that samples touches once a frame sees every tap. While aiming the service has the whole mouse, so a bound
+  wheel never reaches the game; outside aim `MouseTouchRouter` takes it first (`isTakingWheel`). The editor reads
+  `ACTION_SCROLL` on its canvas while a slot in the control's `wheelSlots` waits, and ignores the rest of the same
+  spin so it does not fill the next slot.
 - **Releasing the mouse while aiming**: the aim's `releaseKey` (default `key:52`, X; absent means X, null means
   none) is read by `KeyMapEngine` next to the aim key, before the mapped keys, only while aiming or freed and only
   when no control of the layout maps that key. Pressing it turns the aim off and remembers that it was freed
@@ -346,6 +365,7 @@ profile saved or deleted shows in the hub the next time it reads the list.
 
 ```
 core/src/.../core/   Keys (key codes, hotkeys, bindings), Geometry, Control (tap, joystick, aim, free look, skill, scroll), Gestures (timed fingers: glide, scroll, swipe, pinch),
+                     Wheel (wheel notches and the taps of wheel up and wheel down),
                      Engine (touch surface, pointer ids, handlers, KeyMapEngine), Profile (with layouts),
                      MiniJson, ProfileCodec (profile and settings files)
 src/.../             KeyMapperService (accessibility service), SessionController (what runs now),
@@ -367,7 +387,7 @@ the build. It builds no APK.
 ## Limits
 
 - Needs the accessibility service on. Some games or anti-cheat checks look at it.
-- The game on any display, one game at a time: the one on the display that has the keyboard. The wheel only reaches the mapping while the mouse is aiming, hidden from the game or turned into touches; a scroll control then takes it, and without one it is a short swipe at the pointer (mouse hidden only).
+- The game on any display, one game at a time: the one on the display that has the keyboard. The wheel only reaches the mapping while the mouse is aiming, hidden from the game or turned into touches; wheel up or wheel down bound to a control then takes it, then a scroll control, and without either it is a short swipe at the pointer (mouse hidden only). Outside aim, with the mouse a plain mouse, a bound wheel still scrolls the game, as mouse buttons still click it.
 - Injected touches go to whatever is under the finger: a window of another app over the game would get them.
 - With the keyboard and mouse hidden, the mouse turns into one finger outside aim, over the game window: left button = touch (click = tap, drag = swipe), wheel = a short swipe at the pointer. The other buttons do nothing there. Over other windows and the taskbar the mouse works as usual.
 - With *Mouse clicks as touch*, the game gets no right or middle click and no hover; outside the game window,

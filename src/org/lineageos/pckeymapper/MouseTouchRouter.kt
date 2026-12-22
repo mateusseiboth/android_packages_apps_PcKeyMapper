@@ -45,15 +45,17 @@ class MouseTouchRouter(
     }
 
     /**
-     * No button down: hover and the wheel, or the press that starts a gesture. A scroll control takes the wheel
-     * first. The rest of a press this router did not see start (the aim had the mouse then) is dropped.
+     * No button down: hover and the wheel, or the press that starts a gesture. The mapping takes the wheel first (a
+     * direction of the wheel bound as a key, or a scroll control). The rest of a press this router did not see start
+     * (the aim had the mouse then) is dropped.
      */
     private fun routeLoose(event: MotionEvent) {
         val action = event.actionMasked
         if (action == MotionEvent.ACTION_DOWN) return startGesture(event)
         if (action !in LOOSE_ACTIONS) return
         if (!isOverGame(event)) return outside.onLoose(event)
-        if (action == MotionEvent.ACTION_SCROLL && engine.hasWheel) return engine.onWheel(wheelOf(event), event.getAxisValue(MotionEvent.AXIS_HSCROLL))
+        val isMappedWheel = action == MotionEvent.ACTION_SCROLL && engine.isTakingWheel(wheelOf(event))
+        if (isMappedWheel) return engine.onWheel(wheelOf(event), event.getAxisValue(MotionEvent.AXIS_HSCROLL))
         rest.onLoose(event)
     }
 

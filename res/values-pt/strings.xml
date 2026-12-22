@@ -11,8 +11,10 @@
     <string name="mouse_back">Voltar do mouse</string>
     <string name="mouse_forward">Avançar do mouse</string>
     <string name="mouse_other">Botão do mouse</string>
+    <string name="wheel_up">Roda para cima</string>
+    <string name="wheel_down">Roda para baixo</string>
 
-    <string name="slot_key">Toque (tecla ou botão do mouse)</string>
+    <string name="slot_key">Toque (tecla, botão do mouse ou roda)</string>
     <string name="slot_up">Cima</string>
     <string name="slot_left">Esquerda</string>
     <string name="slot_down">Baixo</string>
@@ -38,7 +40,7 @@
     <string name="editor_add_skill">Habilidade</string>
     <string name="slot_skill">a habilidade</string>
     <string name="slot_skill_cancel">cancelar a habilidade (opcional)</string>
-    <string name="slot_fire">atirar (tecla ou botão do mouse)</string>
+    <string name="slot_fire">atirar (tecla, botão do mouse ou roda)</string>
     <string name="slot_release">soltar o mouse</string>
     <string name="editor_skill_center">Ponto central</string>
     <string name="editor_skill_cancel">Ponto de cancelar</string>
@@ -62,6 +64,7 @@
     <string name="editor_close">Fechar</string>
     <string name="editor_idle">Arraste para mover e puxe o canto para redimensionar. Tecla da mira: %1$s.</string>
     <string name="editor_press_key">Pressione a tecla para %1$s.</string>
+    <string name="editor_press_key_or_wheel">Pressione a tecla para %1$s ou gire a roda do mouse.</string>
     <string name="editor_press_aim_key">Pressione a tecla que liga e desliga a mira.</string>
     <string name="editor_aim_sensitivity">Sensibilidade da mira x%1$.1f, y%2$.1f. Use Eixo, Sens - e Sens + para mudar.</string>
     <string name="editor_aim_label">Mira x%1$.1f / y%2$.1f</string>
