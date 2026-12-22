@@ -37,10 +37,7 @@ class SessionController(private val service: KeyMapperService) {
     private val injector = TouchInjector(inputManager)
     private val pointer = PointerControl(inputManager)
     private val inputHider = InputHider(service)
-    private val hint = HintOverlay(service)
     private val labels = BindingLabels(service)
-    private val labelsOverlay = LabelsOverlay(service, labels)
-    private val schemeToast = SchemeToast(service)
 
     private var game: ActiveGame? = null
     private var editor: EditorOverlay? = null
@@ -78,6 +75,12 @@ class SessionController(private val service: KeyMapperService) {
             placeOf = { event -> fractionOf(this, event) },
         )
 
+        /** The hint, the key labels and the layout note go on the game's display, whichever it is. */
+        private val overlayContext = service.createOverlayContext(window.displayId)
+        val hint = HintOverlay(overlayContext)
+        val labelsOverlay = LabelsOverlay(overlayContext, labels)
+        val schemeToast = SchemeToast(overlayContext)
+
         /** The hidden mouse or "Mouse clicks as touch": outside aim the left button is a finger at the pointer. */
         val isMouseTouch: Boolean get() = profile.isInputHidden || profile.isMouseTouch
 
@@ -89,13 +92,19 @@ class SessionController(private val service: KeyMapperService) {
             window = newWindow
             engine.setWindow(findSize(newWindow))
         }
+
+        fun hideOverlays() {
+            hint.hide()
+            labelsOverlay.hide()
+            schemeToast.hide()
+        }
     }
 
     /** The layout key was pressed: the labels follow the new layout and a short note says which one it is. */
     private fun onSchemeChanged(active: ActiveGame, index: Int) {
         syncLabels()
         val name = active.profile.schemes[index].name.ifBlank { service.getString(R.string.scheme_default_name, index + 1) }
-        schemeToast.show(active.window, name)
+        active.schemeToast.show(active.window, name)
     }
 
     private class PendingEditor(val packageName: String, val expiresAt: Long)
@@ -113,15 +122,13 @@ class SessionController(private val service: KeyMapperService) {
         handler.removeCallbacksAndMessages(null)
         closeEditorWindow()
         stopGame()
-        labelsOverlay.hide()
-        schemeToast.hide()
         releaseInput()
         scope.cancel()
     }
 
     /** The mouse, the cursor, the mouse speed and the keyboard back to the system and the game, unconditionally. */
     fun releaseInput() {
-        pointer.reset(DISPLAY_ID)
+        pointer.reset(service.findDisplayIds())
         consumedSources = -1
         applyMotionSources(0)
         inputHider.show()
@@ -172,14 +179,22 @@ class SessionController(private val service: KeyMapperService) {
         val open = editor ?: return
         if (window == null) return
         if (window.packageName != editorPackage) return closeEditor()
+        if (window.displayId != open.displayId) return moveEditor(open, window)
         open.updateWindow(window)
+    }
+
+    /** The game went to another display: the editor goes there too, with the changes not saved yet. */
+    private fun moveEditor(open: EditorOverlay, window: GameWindow) {
+        open.dismiss()
+        editor = buildEditor(window, open.draft).also { it.show() }
     }
 
     private fun syncGame(window: GameWindow?) {
         val profile = window?.let { store.findProfile(it.packageName) }?.takeIf { it.isEnabled }
         if (window == null || profile == null || editor != null) return stopGame()
         val current = game
-        val isSameGame = current != null && current.window.packageName == window.packageName && current.profile == profile
+        val isSameGame = current != null && current.window.packageName == window.packageName &&
+            current.window.displayId == window.displayId && current.profile == profile
         if (isSameGame) return current!!.updateWindow(window)
         startGame(window, profile)
     }
@@ -197,8 +212,7 @@ class SessionController(private val service: KeyMapperService) {
         game = null
         syncInput()
         syncHide()
-        hint.hide()
-        schemeToast.hide()
+        current.hideOverlays()
     }
 
     private fun togglePause() {
@@ -221,9 +235,14 @@ class SessionController(private val service: KeyMapperService) {
         stopGame()
         val profile = store.findProfile(window.packageName) ?: Profile(window.packageName, findLabel(window.packageName))
         editorPackage = window.packageName
-        editor = EditorOverlay(service, window, profile, labels, ::saveFromEditor, ::closeEditor).also { it.show() }
+        editor = buildEditor(window, profile).also { it.show() }
         syncInput()
     }
+
+    /** On the game's display: an overlay added through the service itself only reaches the default display. */
+    private fun buildEditor(window: GameWindow, profile: Profile) = EditorOverlay(
+        service.createOverlayContext(window.displayId), window, profile, labels, ::saveFromEditor, ::closeEditor,
+    )
 
     private fun saveFromEditor(profile: Profile) {
         store.saveProfile(profile.copy(isEnabled = true))
@@ -270,8 +289,9 @@ class SessionController(private val service: KeyMapperService) {
     }
 
     private fun startCapture(current: ActiveGame?) {
-        current?.mouse?.release()
-        pointer.capture(DISPLAY_ID)
+        val active = current ?: return
+        active.mouse.release()
+        pointer.capture(active.window.displayId)
     }
 
     /** On demand: only while a handler is active (a held autofire key, a gesture running, a finger of the aim down). */
@@ -346,19 +366,19 @@ class SessionController(private val service: KeyMapperService) {
 
     /** The key labels show exactly while the mapping runs (not paused, not in the editor) and are not turned off. */
     private fun syncLabels() {
-        val current = game?.takeUnless { it.isPaused }
+        val current = game ?: return
         val opacity = store.settings.value.labelOpacity
-        if (current == null || opacity <= 0) return labelsOverlay.hide()
-        labelsOverlay.show(current.window, current.profile.withActiveScheme(current.engine.schemeIndex), opacity)
+        if (current.isPaused || opacity <= 0) return current.labelsOverlay.hide()
+        current.labelsOverlay.show(current.window, current.profile.withActiveScheme(current.engine.schemeIndex), opacity)
     }
 
     private fun updateHint() {
         val current = game ?: return
         val settings = store.settings.value
         val isHidden = !settings.isHintShown || current.window.packageName in dismissedHints
-        if (isHidden) return hint.hide()
+        if (isHidden) return current.hint.hide()
         val text = buildHintText(current, settings)
-        hint.show(current.window, text, isTouchable = !pointer.isCaptured) { dismissedHints.add(current.window.packageName) }
+        current.hint.show(current.window, text, isTouchable = !pointer.isCaptured) { dismissedHints.add(current.window.packageName) }
     }
 
     private fun releaseHintRes(current: ActiveGame) =
@@ -449,8 +469,12 @@ class SessionController(private val service: KeyMapperService) {
         game.engine.onPointer(x, y)
     }
 
-    /** A click there reaches the game: inside its window and under no other window (taskbar, Start menu, a panel). */
-    private fun isGameUnder(game: ActiveGame, event: MotionEvent) = windowStack.isGameAt(game.window, event.x, event.y)
+    /**
+     * A click there reaches the game: on its display, inside its window and under no other window (taskbar, Start
+     * menu, a panel). The pointer on another display has the same coordinates over a window there.
+     */
+    private fun isGameUnder(game: ActiveGame, event: MotionEvent) =
+        event.displayId == game.window.displayId && windowStack.isGameAt(game.window, event.x, event.y)
 
     private fun fractionOf(game: ActiveGame, event: MotionEvent): Pair<Float, Float> {
         val bounds = game.window.bounds
@@ -458,7 +482,6 @@ class SessionController(private val service: KeyMapperService) {
     }
 
     private companion object {
-        const val DISPLAY_ID = 0
         const val POLL_MS = 1000L
         const val TICK_MS = 30L
         const val AUTOFIRE_TICK_MS = 15L

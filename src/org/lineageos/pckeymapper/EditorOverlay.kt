@@ -71,6 +71,12 @@ class EditorOverlay(
     private val buttons = mutableMapOf<String, TextView>()
     private var axis: AimAxis = AIM_AXES.first()
 
+    /** The display it was opened on, the game's: the editor goes with the game when the game moves to another one. */
+    val displayId = gameWindow.displayId
+
+    /** The profile as edited so far, saved or not. */
+    val draft: Profile get() = profile
+
     private val isAssigning: Boolean get() = pendingSlots.isNotEmpty() || isAssigningAimKey || isAssigningSchemeKey
     private val isRenaming: Boolean get() = renameText != null
     private val selected: Control? get() = selectedId?.let(profile::findControl)
