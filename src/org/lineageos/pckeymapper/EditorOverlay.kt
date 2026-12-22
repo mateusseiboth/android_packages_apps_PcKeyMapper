@@ -414,7 +414,7 @@ class EditorOverlay(
             isRenaming -> context.getString(R.string.editor_scheme_rename, renameText)
             isAssigningSchemeKey -> context.getString(R.string.editor_press_scheme_key)
             isAssigningAimKey -> context.getString(R.string.editor_press_aim_key)
-            pendingSlots.isNotEmpty() -> context.getString(R.string.editor_press_key, slotName(pendingSlots.first()))
+            pendingSlots.isNotEmpty() -> buildPressKeyText(pendingSlots.first())
             aimControl != null -> buildAimStatus(aimControl)
             aim != null -> context.getString(R.string.editor_aim_sensitivity, aim.sensitivity, aim.sensitivityY)
             kindStatus != null -> kindStatus
@@ -431,6 +431,14 @@ class EditorOverlay(
     }
 
     private fun slotName(slot: String): String = context.getString(SLOT_NAMES.getValue(slot))
+
+    /** The wheel is named when the slot takes it and its name does not say so already (the ones that take a click do). */
+    private fun buildPressKeyText(slot: String): String {
+        val control = selected
+        val isWheelUnnamed = control != null && slot in control.wheelSlots && slot !in control.mouseSlots
+        val text = if (isWheelUnnamed) R.string.editor_press_key_or_wheel else R.string.editor_press_key
+        return context.getString(text, slotName(slot))
+    }
 
     private fun buildToolbar(): LinearLayout {
         val rows = listOf(
@@ -559,6 +567,7 @@ class EditorOverlay(
         private var drag: Drag = Drag.None
         private var lastX = 0f
         private var lastY = 0f
+        private var lastWheelAt = 0L
 
         override fun onDraw(canvas: Canvas) {
             val size = findWindowSize()
@@ -618,6 +627,23 @@ class EditorOverlay(
             val slot = pendingSlots.firstOrNull()
             val canTakeMouse = slot != null && slot in (selected?.mouseSlots ?: emptyList())
             if (canTakeMouse) assignBinding(Binding.Mouse(button), 0)
+        }
+
+        /** A turn of the wheel while a slot that takes it waits: wheel up or wheel down. */
+        override fun onGenericMotionEvent(event: MotionEvent): Boolean {
+            if (event.actionMasked != MotionEvent.ACTION_SCROLL || !isAssigning) return false
+            assignFromWheel(event)
+            return true
+        }
+
+        /** One spin sends many events: only its first one counts, so the rest does not fill the next slots. */
+        private fun assignFromWheel(event: MotionEvent) {
+            val wheel = Binding.Wheel.of(event.getAxisValue(MotionEvent.AXIS_VSCROLL)) ?: return
+            val isSameSpin = event.eventTime - lastWheelAt < WHEEL_SETTLE_MS
+            lastWheelAt = event.eventTime
+            val slot = pendingSlots.firstOrNull() ?: return
+            if (isSameSpin || slot !in (selected?.wheelSlots ?: emptyList())) return
+            assignBinding(wheel, 0)
         }
 
         private fun pickDrag(x: Float, y: Float): Drag {
@@ -775,6 +801,7 @@ class EditorOverlay(
         const val END_DP = 12f
         const val SENSITIVITY_STEP = 0.1f
         const val PAD_PUSH = 0.6f
+        const val WHEEL_SETTLE_MS = 400L
 
         val AIM_AXES = listOf(
             AimAxis(R.string.editor_axis_both, isX = true, isY = true),

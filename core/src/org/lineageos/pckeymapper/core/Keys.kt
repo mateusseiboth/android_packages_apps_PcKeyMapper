@@ -88,7 +88,10 @@ object PadAxes {
 sealed interface Binding {
     fun encode(): String
 
-    /** A binding that is either down or up: a key, a gamepad button, or one direction of a gamepad axis. */
+    /**
+     * A binding that is either down or up: a key, a gamepad button, one direction of a gamepad axis, or one direction
+     * of the mouse wheel (each notch a short press).
+     */
     sealed interface Digital : Binding
 
     data class Key(val keyCode: Int) : Digital {
@@ -109,6 +112,20 @@ sealed interface Binding {
         override fun encode() = "axis:$axis:$sign"
     }
 
+    /** One direction of the mouse wheel: [direction] is [UP] (away from the user) or [DOWN]. Each notch is one tap. */
+    data class Wheel(val direction: Int) : Digital {
+        override fun encode() = "wheel:$direction"
+
+        companion object {
+            const val UP = 1
+            const val DOWN = -1
+            val ALL = listOf(Wheel(UP), Wheel(DOWN))
+
+            /** The direction of a vertical scroll value (positive is up), null when it does not move. */
+            fun of(vertical: Float): Wheel? = ALL.firstOrNull { it.direction * vertical > 0f }
+        }
+    }
+
     /** Both axes of one analog stick: the deflection is the value, not just on or off. */
     data class Stick(val x: Int, val y: Int) : Binding {
         override fun encode() = "stick:$x:$y"
@@ -125,6 +142,7 @@ sealed interface Binding {
             "pad" to { v -> v.singleOrNull()?.let(::Pad) },
             "axis" to { v -> v.takeIf { it.size == 2 && it[1] in listOf(-1, 1) }?.let { Axis(it[0], it[1]) } },
             "stick" to { v -> v.takeIf { it.size == 2 }?.let { Stick(it[0], it[1]) } },
+            "wheel" to { v -> v.singleOrNull()?.takeIf { it == Wheel.UP || it == Wheel.DOWN }?.let(::Wheel) },
         )
 
         fun parse(text: String?): Binding? {

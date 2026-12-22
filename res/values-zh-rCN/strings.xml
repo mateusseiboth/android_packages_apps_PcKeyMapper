@@ -11,8 +11,10 @@
     <string name="mouse_back">鼠标后退键</string>
     <string name="mouse_forward">鼠标前进键</string>
     <string name="mouse_other">鼠标按键</string>
+    <string name="wheel_up">滚轮上</string>
+    <string name="wheel_down">滚轮下</string>
 
-    <string name="slot_key">点击（按键或鼠标键）</string>
+    <string name="slot_key">点击（按键、鼠标键或滚轮）</string>
     <string name="slot_up">上</string>
     <string name="slot_left">左</string>
     <string name="slot_down">下</string>
@@ -38,7 +40,7 @@
     <string name="editor_add_skill">技能</string>
     <string name="slot_skill">技能</string>
     <string name="slot_skill_cancel">取消技能（可选）</string>
-    <string name="slot_fire">开火（按键或鼠标键）</string>
+    <string name="slot_fire">开火（按键、鼠标键或滚轮）</string>
     <string name="slot_release">释放鼠标</string>
     <string name="editor_skill_center">中心点</string>
     <string name="editor_skill_cancel">取消点</string>
@@ -62,6 +64,7 @@
     <string name="editor_close">关闭</string>
     <string name="editor_idle">拖动以移动，拖动边角以调整大小。瞄准键：%1$s。</string>
     <string name="editor_press_key">请按下用于“%1$s”的按键。</string>
+    <string name="editor_press_key_or_wheel">请按下用于“%1$s”的按键，或转动鼠标滚轮。</string>
     <string name="editor_press_aim_key">请按下用于开关瞄准模式的按键。</string>
     <string name="editor_aim_sensitivity">瞄准灵敏度 x%1$.1f，y%2$.1f。使用“轴向”、“灵敏度 -”和“灵敏度 +”调整。</string>
     <string name="editor_aim_label">瞄准 x%1$.1f / y%2$.1f</string>

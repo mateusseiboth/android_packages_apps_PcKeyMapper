@@ -18,6 +18,7 @@ class BindingLabels(private val context: Context) {
         is Binding.Pad -> ofPad(binding.keyCode)
         is Binding.Axis -> ofAxis(binding.axis) + if (binding.sign > 0) "+" else "-"
         is Binding.Stick -> ofStick(binding)
+        is Binding.Wheel -> context.getString(WHEEL_NAMES.getValue(binding.direction))
     }
 
     /** "Pad A", "Pad L1", "Pad Start": the key name without KEYCODE_BUTTON_. */
@@ -54,6 +55,10 @@ class BindingLabels(private val context: Context) {
             MouseButtons.TERTIARY to R.string.mouse_middle,
             MouseButtons.BACK to R.string.mouse_back,
             MouseButtons.FORWARD to R.string.mouse_forward,
+        )
+        val WHEEL_NAMES: Map<Int, Int> = mapOf(
+            Binding.Wheel.UP to R.string.wheel_up,
+            Binding.Wheel.DOWN to R.string.wheel_down,
         )
         val MODIFIER_NAMES: List<Pair<Int, String>> = listOf(
             MetaMasks.CTRL to "Ctrl", MetaMasks.ALT to "Alt", MetaMasks.SHIFT to "Shift", MetaMasks.META to "Meta",

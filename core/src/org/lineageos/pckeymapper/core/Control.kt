@@ -26,6 +26,9 @@ sealed interface Control {
     /** The slots that also take a mouse button (the editor takes a click for them). */
     val mouseSlots: List<String> get() = emptyList()
 
+    /** The slots that also take a direction of the mouse wheel (the editor takes a turn of the wheel for them). */
+    val wheelSlots: List<String> get() = emptyList()
+
     fun withPoint(slot: String, x: Float?, y: Float?): Control = this
 
     fun createHandler(env: EngineEnv): ControlHandler
@@ -54,6 +57,7 @@ data class TapControl(
     override val kind = KIND
     override val slots = listOf(SLOT_KEY)
     override val mouseSlots = listOf(SLOT_KEY)
+    override val wheelSlots = listOf(SLOT_KEY)
     override val isTimed: Boolean get() = repeatMs > 0
 
     override fun createHandler(env: EngineEnv): ControlHandler = TapHandler(this, env)
@@ -172,6 +176,7 @@ data class AimControl(
     override val kind = KIND
     override val slots = listOf(SLOT_FIRE, SLOT_RELEASE)
     override val mouseSlots = listOf(SLOT_FIRE)
+    override val wheelSlots = listOf(SLOT_FIRE)
     override val pointSlots = listOf(POINT_FIRE)
     override val hasStick: Boolean get() = true
     override val isTimed: Boolean get() = stick != null
@@ -324,6 +329,7 @@ data class SwipeControl(
 ) : Control {
     override val kind = KIND
     override val slots = listOf(SLOT_KEY)
+    override val wheelSlots = listOf(SLOT_KEY)
     override val isTimed: Boolean get() = true
 
     override fun createHandler(env: EngineEnv): ControlHandler = SwipeHandler(this, env)
@@ -511,6 +517,7 @@ data class SkillControl(
 ) : Control {
     override val kind = KIND
     override val slots = listOf(SLOT_KEY, SLOT_CANCEL)
+    override val wheelSlots = listOf(SLOT_KEY, SLOT_CANCEL)
     override val pointSlots = listOf(POINT_CENTER, POINT_CANCEL)
 
     override fun createHandler(env: EngineEnv): ControlHandler = SkillHandler(this, env)
