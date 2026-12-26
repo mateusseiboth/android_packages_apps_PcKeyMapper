@@ -14,7 +14,9 @@ overlays. The mapping rules live in `core/` (plain Kotlin, no Android) and `src/
   stops when it loses it.
 - **Editor over the running game.** Open it with the shortcut (default `Ctrl + Shift + K`) or with
   *Edit layout* in the app. Add controls, drag them over the game's own buttons, drag the corner to
-  resize, press keys to assign them, Save.
+  resize, press keys to assign them, Save. The tool panel moves by dragging its bar (or its background), like a
+  window, and *Hide tools* folds it to that bar and the status line, so the game's buttons under it can be
+  reached (#606).
 - **Controls**
   - *Tap*: a key or a mouse button taps a point. Press is touch down, release is touch up, so holding works.
   - *Joystick*: four keys (WASD by default, any keys) drag a finger around a center with a radius,

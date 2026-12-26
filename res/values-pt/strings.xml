@@ -62,6 +62,8 @@
     <string name="editor_sensitivity_up">Sens +</string>
     <string name="editor_save">Salvar</string>
     <string name="editor_close">Fechar</string>
+    <string name="editor_fold">Ocultar ferramentas</string>
+    <string name="editor_unfold">Mostrar ferramentas</string>
     <string name="editor_idle">Arraste para mover e puxe o canto para redimensionar. Tecla da mira: %1$s.</string>
     <string name="editor_press_key">Pressione a tecla para %1$s.</string>
     <string name="editor_press_key_or_wheel">Pressione a tecla para %1$s ou gire a roda do mouse.</string>

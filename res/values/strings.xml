@@ -62,6 +62,8 @@
     <string name="editor_sensitivity_up">Sens +</string>
     <string name="editor_save">Save</string>
     <string name="editor_close">Close</string>
+    <string name="editor_fold">Hide tools</string>
+    <string name="editor_unfold">Show tools</string>
     <string name="editor_idle">Drag to move, drag the corner to resize. Aim key: %1$s.</string>
     <string name="editor_press_key">Press the key for %1$s.</string>
     <string name="editor_press_key_or_wheel">Press the key for %1$s, or turn the mouse wheel.</string>
