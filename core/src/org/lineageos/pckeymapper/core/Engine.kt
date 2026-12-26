@@ -74,6 +74,8 @@ class EngineEnv(
     val clock: () -> Long,
     /** A control started or stopped looking (free look): the engine reroutes the mouse and the aim state. */
     val onLookChanged: () -> Unit = {},
+    /** Whether a tap on this mouse button fires outside aim too: any but the left one, or the left one with no aim. */
+    val isButtonFreeOutsideAim: (Int) -> Boolean = { false },
 )
 
 interface ControlHandler {
@@ -102,6 +104,9 @@ interface ControlHandler {
 
     /** True while this control follows the mouse pointer (a skill cast held). */
     val wantsPointer: Boolean get() = false
+
+    /** True when a mouse button bound here acts outside aim too (a tap). The aim's own fire acts only while aiming. */
+    val takesMouseOutsideAim: Boolean get() = false
 
     /** The pointer is at ([x], [y]), as fractions of the window (outside 0..1 when it is off the window). */
     fun onPointer(x: Float, y: Float) {}
@@ -158,6 +163,7 @@ class TapHandler(private val control: TapControl, private val env: EngineEnv) : 
 
     val isRepeating: Boolean get() = control.repeatMs > 0
     override val isActive: Boolean get() = isHeld && isRepeating
+    override val takesMouseOutsideAim: Boolean get() = true
 
     override fun onBinding(binding: Binding, isDown: Boolean) {
         isHeld = isDown && !isBlockedByAim(binding)
@@ -173,8 +179,12 @@ class TapHandler(private val control: TapControl, private val env: EngineEnv) : 
         if (finger.isDown) finger.lift() else finger.press(control.x, control.y)
     }
 
-    /** A mouse button only fires while the mouse is captured for aiming. */
-    private fun isBlockedByAim(binding: Binding) = binding is Binding.Mouse && !env.isAimActive()
+    /**
+     * The left button fires only while the mouse is captured for aiming when the layout has an aim (outside aim it is
+     * the pointer's click); the other buttons, and the left one in a layout without an aim, fire in both.
+     */
+    private fun isBlockedByAim(binding: Binding) =
+        binding is Binding.Mouse && !env.isAimActive() && !env.isButtonFreeOutsideAim(binding.button)
 
     override fun onAimChanged() {
         if (control.binding !is Binding.Mouse) return
@@ -469,7 +479,7 @@ class AimHandler(private val control: AimControl, private val env: EngineEnv) : 
     override val axes: List<Int> get() = pad.axes
     override val isActive: Boolean get() = pad.isDeflected
 
-    /** A mouse button fires only while aiming (it only reaches the engine then); a key or a pad button always does. */
+    /** A mouse button fires only while aiming (outside aim it may reach a tap bound to it, never this); a key always does. */
     override fun onBinding(binding: Binding, isDown: Boolean) {
         val point = control.firePoint
         val isFiring = isDown && point != null && (binding !is Binding.Mouse || env.isAimActive())
@@ -557,7 +567,10 @@ class KeyMapEngine(
     private val surface = TouchSurface(onFrame)
     private var window = WindowSize(0f, 0f)
     private var aimActive = false
-    private val env = EngineEnv(surface, PointerPool(), { window }, { aimActive }, profile.sensitivity, clock, ::onLookChanged)
+    private val env = EngineEnv(
+        surface, PointerPool(), { window }, { aimActive }, profile.sensitivity, clock, ::onLookChanged,
+        ::isButtonFreeOutsideAim,
+    )
 
     /**
      * The mouse as one finger (outside aim). It takes the lowest free id of the pool like a mapped control, so a lone
@@ -737,11 +750,34 @@ class KeyMapEngine(
         return true
     }
 
-    /** True when the button belongs to the mapping. Only mapped while the mouse is aiming. */
+    /**
+     * True when the button belongs to the mapping. While aiming every bound button is mapped; outside aim only the ones
+     * a tap takes ([isTakingButtonOutsideAim]).
+     */
     fun onMouseButton(button: Int, isDown: Boolean): Boolean {
-        if (!aimActive) return false
+        if (!aimActive && !isTakingButtonOutsideAim(button)) return false
         return dispatchBinding(Binding.Mouse(button), isDown)
     }
+
+    /** True when a press of [button] outside aim goes to a control of the layout instead of being a click. */
+    fun isTakingButtonOutsideAim(button: Int): Boolean =
+        isButtonFreeOutsideAim(button) && byBinding[Binding.Mouse(button)].orEmpty().any { it.takesMouseOutsideAim }
+
+    /** The left button stays the pointer's click outside aim while the layout has an aim to fire with. */
+    private fun isButtonFreeOutsideAim(button: Int) = button != MouseButtons.PRIMARY || !hasAim
+
+    /**
+     * True when the layout reads the mouse outside aim: a direction of the wheel, or a mouse button a tap takes. The
+     * host then takes the mouse outside aim too, the way it does for "Mouse clicks as touch".
+     */
+    val readsMouseOutsideAim: Boolean
+        get() = byBinding.keys.any { it is Binding.Wheel || isTakenOutsideAim(it) }
+
+    private fun isTakenOutsideAim(binding: Binding) =
+        binding is Binding.Mouse && isTakingButtonOutsideAim(binding.button)
+
+    /** Lets go of every mouse button the mapping holds: the press ended, or was cut, before its release came. */
+    fun releaseMouseButtons() = held.filterIsInstance<Binding.Mouse>().forEach { dispatchBinding(it, false) }
 
     /** A gamepad button went down or up. True when the mapping takes it. */
     fun onPadButton(keyCode: Int, isDown: Boolean): Boolean = dispatchBinding(Binding.Pad(keyCode), isDown)

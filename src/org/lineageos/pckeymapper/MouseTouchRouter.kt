@@ -3,10 +3,14 @@ package org.lineageos.pckeymapper
 import android.os.Handler
 import android.view.MotionEvent
 import org.lineageos.pckeymapper.core.KeyMapEngine
+import org.lineageos.pckeymapper.core.MouseButtons
 
 /**
- * The mouse outside aim while the service takes it (the hidden mouse, or "Mouse clicks as touch"): the left
- * button is one finger at the pointer, down, drag and up, and the rest of the mouse goes to [rest]. A press that
+ * The mouse outside aim while the service takes it (the hidden mouse, "Mouse clicks as touch", or a layout that maps a
+ * mouse button or the wheel): the left button is one finger at the pointer, down, drag and up, and the rest of the
+ * mouse goes to [rest]. Over the game, a press that starts on a button the mapping takes goes to the engine as that
+ * binding up to its release, and so does a press of a taken button during the left button's finger; a turn of the
+ * wheel the mapping takes goes to the engine whatever is pressed. A press that
  * starts on another button belongs to [rest] until the mouse goes up, so a left click in the middle of a right
  * drag stays part of that drag. The system hands over a whole source, never one button, which is why the rest
  * of the mouse has to be routed here too.
@@ -32,30 +36,33 @@ class MouseTouchRouter(
     private var gesture: (MotionEvent) -> Unit = ::routeLoose
 
     fun route(event: MotionEvent) {
+        if (isMappedWheel(event)) return engine.onWheel(wheelOf(event), event.getAxisValue(MotionEvent.AXIS_HSCROLL))
         gesture(event)
         if (event.actionMasked in GESTURE_ENDS) gesture = ::routeLoose
     }
 
-    /** The finger goes up and a press handed on is cancelled; the next press starts afresh. */
+    /** A direction of the wheel bound as a key, or a scroll control, over the game: the mapping takes it first. */
+    private fun isMappedWheel(event: MotionEvent) =
+        event.actionMasked == MotionEvent.ACTION_SCROLL && isOverGame(event) && engine.isTakingWheel(wheelOf(event))
+
+    /** The finger and the mapped buttons go up and a press handed on is cancelled; the next press starts afresh. */
     fun release() {
         engine.mouseTouchUp()
+        engine.releaseMouseButtons()
         rest.release()
         outside.release()
         gesture = ::routeLoose
     }
 
     /**
-     * No button down: hover and the wheel, or the press that starts a gesture. The mapping takes the wheel first (a
-     * direction of the wheel bound as a key, or a scroll control). The rest of a press this router did not see start
-     * (the aim had the mouse then) is dropped.
+     * No button down: hover and the wheel, or the press that starts a gesture. The rest of a press this router did not
+     * see start (the aim had the mouse then) is dropped.
      */
     private fun routeLoose(event: MotionEvent) {
         val action = event.actionMasked
         if (action == MotionEvent.ACTION_DOWN) return startGesture(event)
         if (action !in LOOSE_ACTIONS) return
         if (!isOverGame(event)) return outside.onLoose(event)
-        val isMappedWheel = action == MotionEvent.ACTION_SCROLL && engine.isTakingWheel(wheelOf(event))
-        if (isMappedWheel) return engine.onWheel(wheelOf(event), event.getAxisValue(MotionEvent.AXIS_HSCROLL))
         rest.onLoose(event)
     }
 
@@ -66,11 +73,23 @@ class MouseTouchRouter(
 
     private fun findGesture(event: MotionEvent): (MotionEvent) -> Unit {
         if (!isOverGame(event)) return outside::onGesture
+        val button = MouseButtons.ALL.firstOrNull { event.buttonState and it != 0 }
+        if (button != null && engine.isTakingButtonOutsideAim(button)) return ::routeButtons
         return if (event.isButtonPressed(MotionEvent.BUTTON_PRIMARY)) ::routeTouch else rest::onGesture
     }
 
     private fun routeTouch(event: MotionEvent) {
         TOUCH_STEPS[event.actionMasked]?.invoke(this, event)
+    }
+
+    /** A press that started on a mapped button: every button pressed meanwhile is a binding too, or nothing. */
+    private fun routeButtons(event: MotionEvent) {
+        BUTTON_STEPS[event.actionMasked]?.invoke(this, event)
+    }
+
+    /** A button pressed or let go: the engine takes it when a control is bound to it, otherwise it is dropped. */
+    private fun sendButton(event: MotionEvent, isDown: Boolean) {
+        engine.onMouseButton(event.actionButton, isDown)
     }
 
     private fun press(event: MotionEvent) {
@@ -89,6 +108,12 @@ class MouseTouchRouter(
         engine.mouseTouchUp()
     }
 
+    /** The mouse went up: the finger and any button mapped during the press let go. */
+    private fun endPress() {
+        engine.mouseTouchUp()
+        engine.releaseMouseButtons()
+    }
+
     private companion object {
         val GESTURE_ENDS = setOf(MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL)
         val LOOSE_ACTIONS = setOf(
@@ -97,11 +122,24 @@ class MouseTouchRouter(
 
         val TOUCH_STEPS: Map<Int, (MouseTouchRouter, MotionEvent) -> Unit> = mapOf(
             MotionEvent.ACTION_DOWN to { r, e -> r.press(e) },
-            MotionEvent.ACTION_BUTTON_PRESS to { r, e -> r.press(e) },
+            MotionEvent.ACTION_BUTTON_PRESS to { r, e ->
+                r.sendButton(e, isDown = true)
+                r.press(e)
+            },
             MotionEvent.ACTION_MOVE to { r, e -> r.move(e) },
-            MotionEvent.ACTION_BUTTON_RELEASE to { r, e -> r.lift(e) },
-            MotionEvent.ACTION_UP to { r, _ -> r.engine.mouseTouchUp() },
-            MotionEvent.ACTION_CANCEL to { r, _ -> r.engine.mouseTouchUp() },
+            MotionEvent.ACTION_BUTTON_RELEASE to { r, e ->
+                r.sendButton(e, isDown = false)
+                r.lift(e)
+            },
+            MotionEvent.ACTION_UP to { r, _ -> r.endPress() },
+            MotionEvent.ACTION_CANCEL to { r, _ -> r.endPress() },
+        )
+
+        val BUTTON_STEPS: Map<Int, (MouseTouchRouter, MotionEvent) -> Unit> = mapOf(
+            MotionEvent.ACTION_BUTTON_PRESS to { r, e -> r.sendButton(e, isDown = true) },
+            MotionEvent.ACTION_BUTTON_RELEASE to { r, e -> r.sendButton(e, isDown = false) },
+            MotionEvent.ACTION_UP to { r, _ -> r.engine.releaseMouseButtons() },
+            MotionEvent.ACTION_CANCEL to { r, _ -> r.engine.releaseMouseButtons() },
         )
     }
 }

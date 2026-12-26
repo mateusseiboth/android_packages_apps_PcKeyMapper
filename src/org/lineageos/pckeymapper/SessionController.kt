@@ -81,8 +81,12 @@ class SessionController(private val service: KeyMapperService) {
         val labelsOverlay = LabelsOverlay(overlayContext, labels)
         val schemeToast = SchemeToast(overlayContext)
 
-        /** The hidden mouse or "Mouse clicks as touch": outside aim the left button is a finger at the pointer. */
-        val isMouseTouch: Boolean get() = profile.isInputHidden || profile.isMouseTouch
+        /**
+         * The hidden mouse, "Mouse clicks as touch", or a layout that maps a mouse button or the wheel outside aim: the
+         * service then takes the mouse outside aim, and over the game the left button is a finger at the pointer. A
+         * mapped button or wheel only reaches the app while it takes the mouse.
+         */
+        val isMouseTouch: Boolean get() = profile.isInputHidden || profile.isMouseTouch || engine.readsMouseOutsideAim
 
         init {
             engine.setWindow(findSize(window))
@@ -312,7 +316,8 @@ class SessionController(private val service: KeyMapperService) {
     private fun findTickMs() = if (game?.engine?.needsFastTick == true) AUTOFIRE_TICK_MS else TICK_MS
 
     /**
-     * The service takes the mouse from the game while aiming, and while its left button is turned into touches.
+     * The service takes the mouse from the game while aiming, and while its left button is turned into touches (which
+     * includes a layout that maps a mouse button or the wheel outside aim).
      * While aiming it also takes the captured mouse (SOURCE_MOUSE_RELATIVE), so the aim keeps working when the game
      * asks for pointer capture itself. It takes the gamepad sticks while the layout reads an axis (and while the
      * editor waits for one).

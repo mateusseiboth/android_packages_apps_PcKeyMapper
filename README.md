@@ -71,17 +71,22 @@ overlays. The mapping rules live in `core/` (plain Kotlin, no Android) and `src/
     *Analog stick* can be added to a *Joystick* (the finger distance from the center follows the deflection,
     with a 15% dead zone), to *Aim* and to *Free look* (the deflection is the camera speed). The aim key and
     the layout key stay keyboard keys.
-  - Mouse buttons are mapped like keys (a tap control assigned to *Left click* fires while aiming). A held tap
-    keeps its finger still on its button while the mouse keeps moving the aim's finger, the same way the aim's own
-    fire works. Use one or the other for the same button: with both, two fingers go down.
+  - Mouse buttons are mapped like keys. A tap on *Right click*, *Middle click* or another button fires outside aim
+    too; a tap on *Left click* fires while aiming, and outside aim only in a layout without an aim (with an aim,
+    the left click stays the pointer's click outside aim). The aim's own fire acts only while aiming. While a
+    layout maps a mouse button or a direction of the wheel this way, the mouse outside aim works over the game as
+    with *Mouse clicks as touch* (below): the left button is a finger at the pointer, the mapped buttons and the
+    wheel go to their controls, and the rest of the mouse does nothing there. A held tap keeps its finger still on
+    its button while the mouse keeps moving the aim's finger, the same way the aim's own fire works. Use one or the
+    other for the same button: with both, two fingers go down.
   - *Wheel up* and *Wheel down* are two more bindings, apart from each other (for example the next and the
     previous weapon). They go in the slot of a tap, the aim's fire, a skill and its cancel, and a swipe: turn the
     wheel while *Set key* waits for that slot. Each notch is one tap of the control (down 30 ms, then up, at least
     30 ms before the next); a fast spin taps once per notch, the notches that come faster wait in a line (up to 8),
     so none is lost and none becomes a held press. High resolution wheels count whole notches. A bound direction
     of the wheel never reaches the game as a scroll and goes before a scroll or pinch control with *Wheel* on; the
-    other direction keeps working as before. Like mouse buttons, the wheel reaches the mapping while aiming (and
-    outside aim with the mouse hidden or *Mouse clicks as touch*). The key labels show *Wheel up* or *Wheel down*.
+    other direction is, outside aim, a short swipe at the pointer, as with *Mouse clicks as touch*. A bound direction
+    works while aiming and outside aim. The key labels show *Wheel up* or *Wheel down*.
   - Several fingers at once with stable pointer ids: moving with the joystick while aiming and firing.
 - **Hint** at the top of the game window: which mode is on and how to open the editor. It fades by itself
   and has a close button; it can be turned off in the settings.
@@ -210,8 +215,9 @@ the path of an injected touch clamps or drops them:
 - **Mouse**: `AccessibilityServiceInfo.setMotionEventSources(SOURCE_MOUSE)` makes
   `AccessibilityInputFilter` (the `FLAG_FEATURE_INTERCEPT_GENERIC_MOTION_EVENTS` stage) hand every mouse
   event to the service and keep it from the rest of the system. The app turns this on only while the aim
-  is on, a skill is held, the mouse is hidden or *Mouse clicks as touch* is on, so in normal mouse mode the
-  game gets the mouse untouched. Relative movement comes from
+  is on, a skill is held, the mouse is hidden, *Mouse clicks as touch* is on or the layout maps a mouse button
+  or the wheel outside aim (`KeyMapEngine.readsMouseOutsideAim`, #606), so in normal mouse mode the game gets
+  the mouse untouched. Relative movement comes from
   `AXIS_RELATIVE_X/Y` (set for every mouse event by `CursorInputMapper` and kept by `PointerChoreographer`),
   so the screen edge does not stop the aim. Button presses are `ACTION_BUTTON_PRESS/RELEASE`. While aiming the
   app also asks for `SOURCE_MOUSE_RELATIVE`: a game that requests pointer capture itself gets the mouse as
@@ -220,7 +226,9 @@ the path of an injected touch clamps or drops them:
 - **Mouse clicks as touch** (`MouseTouchRouter`): the system hands over the whole mouse source, never one
   button. A press that starts on the left button becomes the mouse finger of the engine. It takes the lowest
   free id of the same pool as the mapped fingers and gives it back on its release, so a lone click is pointer 0:
-  Unreal Engine games drop touches with an index of 10 and up (#290). Over the game any other press and the hover are dropped (`HiddenMouse`, as
+  Unreal Engine games drop touches with an index of 10 and up (#290). Over the game, a press that starts on a
+  button a tap is bound to goes to that binding up to the mouse's release, and a turn of the wheel the layout
+  takes goes to its control whatever is pressed (#606). Over the game any other press and the hover are dropped (`HiddenMouse`, as
   in the hidden mouse; injected hover made the dispatcher cancel the finger's pointers and kept games like
   UE4 in mouse mode, #290) and the wheel is a short swipe. Where the game is not seen they go to the window
   with `InputManager.injectInputEvent`, unchanged (`ForwardedMouse`). Injected events skip the accessibility filter, so they are not
