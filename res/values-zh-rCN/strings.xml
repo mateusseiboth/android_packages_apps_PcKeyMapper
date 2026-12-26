@@ -62,6 +62,8 @@
     <string name="editor_sensitivity_up">灵敏度 +</string>
     <string name="editor_save">保存</string>
     <string name="editor_close">关闭</string>
+    <string name="editor_fold">隐藏工具</string>
+    <string name="editor_unfold">显示工具</string>
     <string name="editor_idle">拖动以移动，拖动边角以调整大小。瞄准键：%1$s。</string>
     <string name="editor_press_key">请按下用于“%1$s”的按键。</string>
     <string name="editor_press_key_or_wheel">请按下用于“%1$s”的按键，或转动鼠标滚轮。</string>

@@ -26,6 +26,7 @@ object OverlayColors {
     val OUTLINE: Int = Color.argb(48, 255, 255, 255)
     val BUTTON: Int = Color.argb(34, 255, 255, 255)
     val RIPPLE: Int = Color.argb(70, 255, 255, 255)
+    val GRIP: Int = Color.argb(120, 255, 255, 255)
 
     /** The wallpaper's accent, light enough for the dark scrim: Save and the selected control. */
     fun accent(context: Context): Int = context.getColor(android.R.color.system_accent1_200)

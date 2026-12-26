@@ -60,6 +60,8 @@
     <string name="editor_sensitivity_up">Чувств. +</string>
     <string name="editor_save">Сохранить</string>
     <string name="editor_close">Закрыть</string>
+    <string name="editor_fold">Скрыть инструменты</string>
+    <string name="editor_unfold">Показать инструменты</string>
     <string name="editor_idle">Перетаскивайте, чтобы переместить, тяните за угол, чтобы изменить размер. Клавиша прицела: %1$s.</string>
     <string name="editor_press_key">Нажмите клавишу для действия: %1$s.</string>
     <string name="editor_press_aim_key">Нажмите клавишу, которая включает и выключает прицеливание.</string>

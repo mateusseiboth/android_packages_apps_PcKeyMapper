@@ -71,6 +71,10 @@ class EditorOverlay(
     private val buttons = mutableMapOf<String, TextView>()
     private var axis: AimAxis = AIM_AXES.first()
 
+    /** The rows of tool buttons, hidden while the panel is folded to its bar. */
+    private val toolRows = mutableListOf<View>()
+    private var isFolded = false
+
     /** The display it was opened on, the game's: the editor goes with the game when the game moves to another one. */
     val displayId = gameWindow.displayId
 
@@ -497,10 +501,80 @@ class EditorOverlay(
                 setStroke(dp(1), OverlayColors.OUTLINE)
             }
             elevation = dp(6).toFloat()
-            setPadding(dp(10), dp(10), dp(10), dp(10))
-            rows.forEach { addView(buildRow(it), LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = dp(6) }) }
+            setPadding(dp(10), dp(4), dp(10), dp(10))
+            addView(buildHeader(), LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(6) })
+            rows.forEach { actions ->
+                val row = buildRow(actions)
+                toolRows.add(row)
+                addView(row, LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = dp(6) })
+            }
             status.setPadding(dp(6), dp(2), dp(6), 0)
             addView(status)
+            setOnTouchListener(PanelDrag(this))
+        }
+    }
+
+    /**
+     * The top of the panel: a grip bar to drag it by (the whole panel outside its buttons drags it too) and the button
+     * that folds it down to this bar and the status line, so the game's buttons under it can be reached.
+     */
+    private fun buildHeader(): LinearLayout = LinearLayout(themed).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        val grip = View(themed).apply {
+            background = GradientDrawable().apply {
+                setColor(OverlayColors.GRIP)
+                cornerRadius = dp(GRIP_HEIGHT_DP).toFloat()
+            }
+        }
+        val gripBox = FrameLayout(themed).apply {
+            addView(grip, FrameLayout.LayoutParams(dp(GRIP_WIDTH_DP), dp(GRIP_HEIGHT_DP), Gravity.CENTER))
+        }
+        addView(gripBox, LinearLayout.LayoutParams(0, dp(GRIP_BOX_DP), 1f))
+        addView(buildButton(ToolAction(R.string.editor_fold, ToolStyle.PLAIN, KEY_FOLD, ::toggleFold)))
+    }
+
+    private fun toggleFold() {
+        isFolded = !isFolded
+        toolRows.forEach { it.visibility = if (isFolded) View.GONE else View.VISIBLE }
+        // Folded, the long hints wrap instead of stretching the bar across the screen.
+        status.maxWidth = if (isFolded) dp(FOLDED_STATUS_DP) else Int.MAX_VALUE
+        refreshStatus()
+    }
+
+    private fun buildFoldText(): String =
+        context.getString(if (isFolded) R.string.editor_unfold else R.string.editor_fold)
+
+    /**
+     * Drags the panel by its bar or its background, the way a window is moved by its title bar. It can go partly off
+     * the screen, but a strip of it always stays in reach.
+     */
+    private inner class PanelDrag(private val panel: View) : View.OnTouchListener {
+        private var startX = 0f
+        private var startY = 0f
+        private var startTranslationX = 0f
+        private var startTranslationY = 0f
+
+        override fun onTouch(view: View, event: MotionEvent): Boolean {
+            val step = PANEL_STEPS[event.actionMasked] ?: return true
+            step(this, event)
+            return true
+        }
+
+        fun start(event: MotionEvent) {
+            startX = event.rawX
+            startY = event.rawY
+            startTranslationX = panel.translationX
+            startTranslationY = panel.translationY
+        }
+
+        fun follow(event: MotionEvent) {
+            val frame = panel.parent as? View ?: return
+            val keep = dp(PANEL_KEEP_DP).toFloat()
+            panel.translationX = (startTranslationX + event.rawX - startX)
+                .coerceIn(keep - panel.left - panel.width, frame.width - keep - panel.left)
+            panel.translationY = (startTranslationY + event.rawY - startY)
+                .coerceIn(-panel.top.toFloat(), frame.height - keep - panel.top)
         }
     }
 
@@ -809,6 +883,16 @@ class EditorOverlay(
             AimAxis(R.string.editor_axis_y, isX = false, isY = true),
         )
         const val TOOLBAR_RADIUS_DP = 20
+        const val GRIP_WIDTH_DP = 40
+        const val GRIP_HEIGHT_DP = 4
+        const val GRIP_BOX_DP = 20
+        const val PANEL_KEEP_DP = 64
+        const val FOLDED_STATUS_DP = 360
+
+        val PANEL_STEPS: Map<Int, (EditorOverlay.PanelDrag, MotionEvent) -> Unit> = mapOf(
+            MotionEvent.ACTION_DOWN to { d, e -> d.start(e) },
+            MotionEvent.ACTION_MOVE to { d, e -> d.follow(e) },
+        )
         const val PILL_RADIUS_DP = 18
         const val MEDIUM_WEIGHT = 500
 
@@ -908,6 +992,7 @@ class EditorOverlay(
         const val KEY_TIME = "time"
         const val KEY_SCHEME = "scheme"
         const val KEY_SCHEME_KEY = "schemeKey"
+        const val KEY_FOLD = "fold"
 
         /** Keys with a meaning while a layout name is typed. */
         val NAME_KEYS: Map<Int, (EditorOverlay, String) -> Unit> = mapOf(
@@ -930,6 +1015,7 @@ class EditorOverlay(
             KEY_TIME to { e -> e.buildTimeText() },
             KEY_SCHEME to { e -> e.buildSchemeText() },
             KEY_SCHEME_KEY to { e -> e.buildSchemeKeyText() },
+            KEY_FOLD to { e -> e.buildFoldText() },
         )
 
         val TOUCH_HANDLERS: Map<Int, (EditorOverlay.EditorCanvas, MotionEvent) -> Unit> = mapOf(

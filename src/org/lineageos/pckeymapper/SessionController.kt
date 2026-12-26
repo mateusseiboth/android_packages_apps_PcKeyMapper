@@ -63,6 +63,12 @@ class SessionController(private val service: KeyMapperService) {
     }
     private val keyRoutes: List<(KeyEvent) -> Boolean> = listOf(::routeHotkey, ::routeEditor, ::routeGame)
 
+    /** The aim's mouse movement not handed to the engine yet: see [queueAimMove]. */
+    private var pendingDx = 0f
+    private var pendingDy = 0f
+    private var isAimMoveQueued = false
+    private val aimMoveRunnable = Runnable { flushAimMove() }
+
     private inner class ActiveGame(var window: GameWindow, val profile: Profile) {
         var isPaused = false
         val engine = KeyMapEngine(profile, SystemClock::uptimeMillis, { frame -> injector.inject(frame, window) }) { index ->
@@ -81,8 +87,12 @@ class SessionController(private val service: KeyMapperService) {
         val labelsOverlay = LabelsOverlay(overlayContext, labels)
         val schemeToast = SchemeToast(overlayContext)
 
-        /** The hidden mouse or "Mouse clicks as touch": outside aim the left button is a finger at the pointer. */
-        val isMouseTouch: Boolean get() = profile.isInputHidden || profile.isMouseTouch
+        /**
+         * The hidden mouse, "Mouse clicks as touch", or a layout that maps a mouse button or the wheel outside aim: the
+         * service then takes the mouse outside aim, and over the game the left button is a finger at the pointer. A
+         * mapped button or wheel only reaches the app while it takes the mouse.
+         */
+        val isMouseTouch: Boolean get() = profile.isInputHidden || profile.isMouseTouch || engine.readsMouseOutsideAim
 
         init {
             engine.setWindow(findSize(window))
@@ -206,6 +216,7 @@ class SessionController(private val service: KeyMapperService) {
     }
 
     private fun stopGame() {
+        dropAimMove()
         val current = game ?: return
         current.mouse.release()
         current.engine.releaseAll()
@@ -312,7 +323,8 @@ class SessionController(private val service: KeyMapperService) {
     private fun findTickMs() = if (game?.engine?.needsFastTick == true) AUTOFIRE_TICK_MS else TICK_MS
 
     /**
-     * The service takes the mouse from the game while aiming, and while its left button is turned into touches.
+     * The service takes the mouse from the game while aiming, and while its left button is turned into touches (which
+     * includes a layout that maps a mouse button or the wheel outside aim).
      * While aiming it also takes the captured mouse (SOURCE_MOUSE_RELATIVE), so the aim keeps working when the game
      * asks for pointer capture itself. It takes the gamepad sticks while the layout reads an axis (and while the
      * editor waits for one).
@@ -457,9 +469,48 @@ class SessionController(private val service: KeyMapperService) {
         val current = game?.takeUnless { it.isPaused } ?: return
         val isCapturedByGame = event.isFromSource(InputDevice.SOURCE_MOUSE_RELATIVE)
         if (current.engine.wantsPointer && !isCapturedByGame) trackPointer(current, event)
-        if (current.engine.isAimActive) return AIM_ROUTES[event.actionMasked]?.invoke(current.engine, event) ?: Unit
+        if (current.engine.isAimActive) return routeAim(current, event)
         if (isCapturedByGame || !current.isMouseTouch) return
         current.mouse.route(event)
+    }
+
+    /** Movement is added up ([queueAimMove]); a button or the wheel first hands on the movement before it. */
+    private fun routeAim(current: ActiveGame, event: MotionEvent) {
+        if (event.actionMasked in POINTER_ACTIONS) {
+            val dx = event.getAxisValue(MotionEvent.AXIS_RELATIVE_X)
+            return queueAimMove(dx, event.getAxisValue(MotionEvent.AXIS_RELATIVE_Y))
+        }
+        flushAimMove()
+        AIM_ROUTES[event.actionMasked]?.invoke(current.engine, event)
+    }
+
+    /**
+     * A fast mouse (500 or 1000 reports a second) sends more moves than a game reads (one a frame), and injecting each
+     * one on its own let the main thread fall behind the hand: keys and clicks then waited in the same queue. The moves
+     * add up here and go to the engine as one when the queue reaches them, right away when nothing waits. The camera
+     * finger's step is linear in the movement, so the sum lands where the single moves would.
+     */
+    private fun queueAimMove(dx: Float, dy: Float) {
+        pendingDx += dx
+        pendingDy += dy
+        if (isAimMoveQueued) return
+        isAimMoveQueued = true
+        handler.post(aimMoveRunnable)
+    }
+
+    private fun flushAimMove() {
+        val dx = pendingDx
+        val dy = pendingDy
+        dropAimMove()
+        if (dx == 0f && dy == 0f) return
+        game?.takeUnless { it.isPaused }?.engine?.onMouseMove(dx, dy)
+    }
+
+    private fun dropAimMove() {
+        handler.removeCallbacks(aimMoveRunnable)
+        isAimMoveQueued = false
+        pendingDx = 0f
+        pendingDy = 0f
     }
 
     /** A skill held follows the pointer: its place in the window goes to the engine on every move. */
@@ -497,9 +548,8 @@ class SessionController(private val service: KeyMapperService) {
             { s: KeymapperSettings -> s.pauseHotkey } to { c: SessionController, _: GameWindow -> c.togglePause() },
         )
 
+        /** Buttons and the wheel while aiming; the movement goes through [queueAimMove]. */
         val AIM_ROUTES: Map<Int, (KeyMapEngine, MotionEvent) -> Unit> = mapOf(
-            MotionEvent.ACTION_HOVER_MOVE to { engine, e -> engine.onMouseMove(e.getAxisValue(MotionEvent.AXIS_RELATIVE_X), e.getAxisValue(MotionEvent.AXIS_RELATIVE_Y)) },
-            MotionEvent.ACTION_MOVE to { engine, e -> engine.onMouseMove(e.getAxisValue(MotionEvent.AXIS_RELATIVE_X), e.getAxisValue(MotionEvent.AXIS_RELATIVE_Y)) },
             MotionEvent.ACTION_BUTTON_PRESS to { engine, e -> engine.onMouseButton(e.actionButton, true) },
             MotionEvent.ACTION_BUTTON_RELEASE to { engine, e -> engine.onMouseButton(e.actionButton, false) },
             MotionEvent.ACTION_SCROLL to { engine, e -> engine.onWheel(wheelOf(e), e.getAxisValue(MotionEvent.AXIS_HSCROLL)) },
