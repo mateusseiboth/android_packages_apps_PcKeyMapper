@@ -63,6 +63,12 @@ class SessionController(private val service: KeyMapperService) {
     }
     private val keyRoutes: List<(KeyEvent) -> Boolean> = listOf(::routeHotkey, ::routeEditor, ::routeGame)
 
+    /** The aim's mouse movement not handed to the engine yet: see [queueAimMove]. */
+    private var pendingDx = 0f
+    private var pendingDy = 0f
+    private var isAimMoveQueued = false
+    private val aimMoveRunnable = Runnable { flushAimMove() }
+
     private inner class ActiveGame(var window: GameWindow, val profile: Profile) {
         var isPaused = false
         val engine = KeyMapEngine(profile, SystemClock::uptimeMillis, { frame -> injector.inject(frame, window) }) { index ->
@@ -210,6 +216,7 @@ class SessionController(private val service: KeyMapperService) {
     }
 
     private fun stopGame() {
+        dropAimMove()
         val current = game ?: return
         current.mouse.release()
         current.engine.releaseAll()
@@ -462,9 +469,48 @@ class SessionController(private val service: KeyMapperService) {
         val current = game?.takeUnless { it.isPaused } ?: return
         val isCapturedByGame = event.isFromSource(InputDevice.SOURCE_MOUSE_RELATIVE)
         if (current.engine.wantsPointer && !isCapturedByGame) trackPointer(current, event)
-        if (current.engine.isAimActive) return AIM_ROUTES[event.actionMasked]?.invoke(current.engine, event) ?: Unit
+        if (current.engine.isAimActive) return routeAim(current, event)
         if (isCapturedByGame || !current.isMouseTouch) return
         current.mouse.route(event)
+    }
+
+    /** Movement is added up ([queueAimMove]); a button or the wheel first hands on the movement before it. */
+    private fun routeAim(current: ActiveGame, event: MotionEvent) {
+        if (event.actionMasked in POINTER_ACTIONS) {
+            val dx = event.getAxisValue(MotionEvent.AXIS_RELATIVE_X)
+            return queueAimMove(dx, event.getAxisValue(MotionEvent.AXIS_RELATIVE_Y))
+        }
+        flushAimMove()
+        AIM_ROUTES[event.actionMasked]?.invoke(current.engine, event)
+    }
+
+    /**
+     * A fast mouse (500 or 1000 reports a second) sends more moves than a game reads (one a frame), and injecting each
+     * one on its own let the main thread fall behind the hand: keys and clicks then waited in the same queue. The moves
+     * add up here and go to the engine as one when the queue reaches them, right away when nothing waits. The camera
+     * finger's step is linear in the movement, so the sum lands where the single moves would.
+     */
+    private fun queueAimMove(dx: Float, dy: Float) {
+        pendingDx += dx
+        pendingDy += dy
+        if (isAimMoveQueued) return
+        isAimMoveQueued = true
+        handler.post(aimMoveRunnable)
+    }
+
+    private fun flushAimMove() {
+        val dx = pendingDx
+        val dy = pendingDy
+        dropAimMove()
+        if (dx == 0f && dy == 0f) return
+        game?.takeUnless { it.isPaused }?.engine?.onMouseMove(dx, dy)
+    }
+
+    private fun dropAimMove() {
+        handler.removeCallbacks(aimMoveRunnable)
+        isAimMoveQueued = false
+        pendingDx = 0f
+        pendingDy = 0f
     }
 
     /** A skill held follows the pointer: its place in the window goes to the engine on every move. */
@@ -502,9 +548,8 @@ class SessionController(private val service: KeyMapperService) {
             { s: KeymapperSettings -> s.pauseHotkey } to { c: SessionController, _: GameWindow -> c.togglePause() },
         )
 
+        /** Buttons and the wheel while aiming; the movement goes through [queueAimMove]. */
         val AIM_ROUTES: Map<Int, (KeyMapEngine, MotionEvent) -> Unit> = mapOf(
-            MotionEvent.ACTION_HOVER_MOVE to { engine, e -> engine.onMouseMove(e.getAxisValue(MotionEvent.AXIS_RELATIVE_X), e.getAxisValue(MotionEvent.AXIS_RELATIVE_Y)) },
-            MotionEvent.ACTION_MOVE to { engine, e -> engine.onMouseMove(e.getAxisValue(MotionEvent.AXIS_RELATIVE_X), e.getAxisValue(MotionEvent.AXIS_RELATIVE_Y)) },
             MotionEvent.ACTION_BUTTON_PRESS to { engine, e -> engine.onMouseButton(e.actionButton, true) },
             MotionEvent.ACTION_BUTTON_RELEASE to { engine, e -> engine.onMouseButton(e.actionButton, false) },
             MotionEvent.ACTION_SCROLL to { engine, e -> engine.onWheel(wheelOf(e), e.getAxisValue(MotionEvent.AXIS_HSCROLL)) },

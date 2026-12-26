@@ -217,7 +217,9 @@ the path of an injected touch clamps or drops them:
   event to the service and keep it from the rest of the system. The app turns this on only while the aim
   is on, a skill is held, the mouse is hidden, *Mouse clicks as touch* is on or the layout maps a mouse button
   or the wheel outside aim (`KeyMapEngine.readsMouseOutsideAim`, #606), so in normal mouse mode the game gets
-  the mouse untouched. Relative movement comes from
+  the mouse untouched. While aiming, the moves that arrive before the main thread reaches them are added up into
+  one move of the camera finger (`SessionController.queueAimMove`): a 1000 Hz mouse sent more injections than
+  the thread could keep up with, and keys and clicks waited behind them (#606). Relative movement comes from
   `AXIS_RELATIVE_X/Y` (set for every mouse event by `CursorInputMapper` and kept by `PointerChoreographer`),
   so the screen edge does not stop the aim. Button presses are `ACTION_BUTTON_PRESS/RELEASE`. While aiming the
   app also asks for `SOURCE_MOUSE_RELATIVE`: a game that requests pointer capture itself gets the mouse as
