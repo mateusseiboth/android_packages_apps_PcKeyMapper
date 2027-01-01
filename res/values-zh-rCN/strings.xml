@@ -147,6 +147,7 @@
     <string name="hide_input">向此游戏隐藏键盘和鼠标</string>
     <string name="mouse_touch">将鼠标点击模拟为触控</string>
     <string name="aim_in_window">将瞄准触点保持在游戏画面内</string>
+    <string name="aim_in_area">将瞄准触点保持在瞄准区域内</string>
     <string name="sensitivity_value">灵敏度 %1$s</string>
     <string name="delete">删除</string>
     <string name="delete_title">要删除 %1$s 的配置吗？</string>

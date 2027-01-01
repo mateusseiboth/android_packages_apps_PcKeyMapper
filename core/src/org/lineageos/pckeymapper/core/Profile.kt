@@ -19,6 +19,8 @@ data class Profile(
     val isMouseTouch: Boolean = false,
     /** The camera finger of aim and free look goes down again in the middle at the window's edge instead of leaving it. */
     val isAimKeptInWindow: Boolean = false,
+    /** The camera finger goes down again in the middle of its own region at the region's edge (wins over the window). */
+    val isAimKeptInArea: Boolean = false,
     val schemes: List<Scheme> = listOf(Scheme()),
     /** Index of the layout in use. Not saved: a game always starts on its first layout. */
     val activeScheme: Int = 0,

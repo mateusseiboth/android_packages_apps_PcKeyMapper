@@ -262,6 +262,7 @@ object ProfileCodec {
             "hideInput" to profile.isInputHidden,
             "mouseTouch" to profile.isMouseTouch,
             "aimInWindow" to profile.isAimKeptInWindow,
+            "aimInArea" to profile.isAimKeptInArea,
             "schemeKey" to profile.schemeKey,
         ) + encodeSchemes(profile.schemes),
     )
@@ -304,6 +305,7 @@ object ProfileCodec {
             isInputHidden = (root["hideInput"] as? Boolean) ?: false,
             isMouseTouch = (root["mouseTouch"] as? Boolean) ?: false,
             isAimKeptInWindow = (root["aimInWindow"] as? Boolean) ?: false,
+            isAimKeptInArea = (root["aimInArea"] as? Boolean) ?: false,
             schemes = decodeSchemes(root),
             schemeKey = (root["schemeKey"] as? Number)?.toInt() ?: KeyCodes.NONE,
         )

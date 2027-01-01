@@ -147,6 +147,7 @@
     <string name="hide_input">إخفاء لوحة المفاتيح والماوس عن هذه اللعبة</string>
     <string name="mouse_touch">نقرات الماوس كلمس</string>
     <string name="aim_in_window">إبقاء لمسات التصويب داخل اللعبة</string>
+    <string name="aim_in_area">إبقاء لمسات التصويب داخل منطقة التصويب</string>
     <string name="sensitivity_value">الحساسية %1$s</string>
     <string name="delete">حذف</string>
     <string name="delete_title">حذف ملف تعريف %1$s؟</string>

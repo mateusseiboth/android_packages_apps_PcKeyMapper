@@ -78,6 +78,8 @@ class EngineEnv(
     val isButtonFreeOutsideAim: (Int) -> Boolean = { false },
     /** The camera finger stays inside the window (the game's switch), or may leave it up to [LookFinger.DRIFT_LIMIT_PX]. */
     val isAimKeptInWindow: Boolean = false,
+    /** The camera finger stays inside its own region (the game's switch), and goes down again in its middle at the edge. */
+    val isAimKeptInArea: Boolean = false,
 )
 
 interface ControlHandler {
@@ -391,9 +393,13 @@ class SkillHandler(private val control: SkillControl, private val env: EngineEnv
  * are turns by the distance, so the camera never stalls at an edge and never loses a step to a new touch. A real finger
  * never leaves the screen, though, and some games stop the touch at the window's right and bottom edges, so the camera
  * stops turning there and is slow to come back (#697). For those the game's switch keeps the finger inside the window
- * ([AimBound.WINDOW]): at the edge it lifts and goes down again in the middle with the step that took it there. Lifting
- * is otherwise for the owner (aim off, look handed over, layout or game changed, service stopped), and for the rare
- * drift past [DRIFT_LIMIT_PX].
+ * ([AimBound.WINDOW]): at the edge it lifts and goes down again in the middle with the step that took it there. Games
+ * that read a touch as the camera only while it is in their look area (the right part of the screen, with the movement
+ * stick on the left) stop turning once the finger crosses into another control's area, well before the window's edge:
+ * with the default region (the right half) a turn to the left gets there first (#782). For those a second switch keeps
+ * the finger inside the camera's own region, the one drawn in the editor, and goes down again in its middle at the
+ * region's edge. Lifting is otherwise for the owner (aim off, look handed over, layout or game changed, service
+ * stopped), and for the rare drift past [DRIFT_LIMIT_PX].
  */
 class LookFinger(
     private val env: EngineEnv,
@@ -407,7 +413,7 @@ class LookFinger(
     private val finger = HeldFinger(env)
     private val centerX = (left + right) / 2f
     private val centerY = (top + bottom) / 2f
-    private val bound = AimBound.of(env.isAimKeptInWindow)
+    private val bound = AimBound.of(env.isAimKeptInWindow, env.isAimKeptInArea, RectBound(left, top, right, bottom))
     // Doubles: thousands of small steps add up far from the middle without float rounding piling up.
     private var x = 0.0
     private var y = 0.0
@@ -482,23 +488,39 @@ interface AimBound {
         }
 
         /** Inside the window, [LookFinger.EDGE_MARGIN_PX] from its edges, as a finger on a touchscreen. */
-        val WINDOW = object : AimBound {
-            override fun isPast(x: Double, y: Double, window: WindowSize) =
-                x != clampX(x, window) || y != clampY(y, window)
-
-            override fun clampX(x: Double, window: WindowSize) = clampInside(x, window.width)
-
-            override fun clampY(y: Double, window: WindowSize) = clampInside(y, window.height)
-
-            private fun clampInside(value: Double, size: Float): Double {
-                val margin = min(LookFinger.EDGE_MARGIN_PX / size.toDouble(), 0.5)
-                return value.coerceIn(margin, 1.0 - margin)
-            }
-        }
+        val WINDOW: AimBound = RectBound(0f, 0f, 1f, 1f)
 
         private val BY_SWITCH = mapOf(false to DRIFT, true to WINDOW)
 
-        fun of(isKeptInWindow: Boolean): AimBound = BY_SWITCH.getValue(isKeptInWindow)
+        /** Kept in the camera's [area] when [isKeptInArea] (it lies inside the window, so it wins), else by the window switch. */
+        fun of(isKeptInWindow: Boolean, isKeptInArea: Boolean, area: RectBound): AimBound {
+            if (isKeptInArea) return area
+            return BY_SWITCH.getValue(isKeptInWindow)
+        }
+    }
+}
+
+/**
+ * Inside a rectangle of the window ([left] to [right], [top] to [bottom], as fractions of it),
+ * [LookFinger.EDGE_MARGIN_PX] from its edges: the whole window, or the camera's own region (#782).
+ */
+class RectBound(
+    private val left: Float,
+    private val top: Float,
+    private val right: Float,
+    private val bottom: Float,
+) : AimBound {
+    override fun isPast(x: Double, y: Double, window: WindowSize) =
+        x != clampX(x, window) || y != clampY(y, window)
+
+    override fun clampX(x: Double, window: WindowSize) = clampInside(x, left, right, window.width)
+
+    override fun clampY(y: Double, window: WindowSize) = clampInside(y, top, bottom, window.height)
+
+    /** The margin never passes the middle of the side, so the range is never empty. */
+    private fun clampInside(value: Double, start: Float, end: Float, size: Float): Double {
+        val margin = min(LookFinger.EDGE_MARGIN_PX / size.toDouble(), (end - start) / 2.0)
+        return value.coerceIn(start + margin, end - margin)
     }
 }
 
@@ -611,7 +633,7 @@ class KeyMapEngine(
     private var aimActive = false
     private val env = EngineEnv(
         surface, PointerPool(), { window }, { aimActive }, profile.sensitivity, clock, ::onLookChanged,
-        ::isButtonFreeOutsideAim, profile.isAimKeptInWindow,
+        ::isButtonFreeOutsideAim, profile.isAimKeptInWindow, profile.isAimKeptInArea,
     )
 
     /**

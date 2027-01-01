@@ -35,6 +35,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.SportsEsports
+import androidx.compose.material.icons.outlined.CenterFocusStrong
 import androidx.compose.material.icons.outlined.Delete
 import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.EditNote
@@ -418,6 +419,9 @@ private fun GameCard(profile: Profile, modifier: Modifier, onEdit: (Profile) -> 
         }
         GameSwitchRow(Icons.Outlined.FitScreen, R.string.aim_in_window, profile.isAimKeptInWindow) {
             store.saveProfile(profile.copy(isAimKeptInWindow = it))
+        }
+        GameSwitchRow(Icons.Outlined.CenterFocusStrong, R.string.aim_in_area, profile.isAimKeptInArea) {
+            store.saveProfile(profile.copy(isAimKeptInArea = it))
         }
         Spacer(Modifier.height(4.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {

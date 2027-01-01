@@ -144,6 +144,7 @@
     <string name="hide_input">Скрыть клавиатуру и мышь от этой игры</string>
     <string name="mouse_touch">Щелчки мыши как касания</string>
     <string name="aim_in_window">Держать касания прицела внутри игры</string>
+    <string name="aim_in_area">Держать касания прицела внутри области прицела</string>
     <string name="sensitivity_value">Чувствительность %1$s</string>
     <string name="delete">Удалить</string>
     <string name="delete_title">Удалить профиль игры %1$s?</string>

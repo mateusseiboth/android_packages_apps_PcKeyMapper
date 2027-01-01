@@ -116,6 +116,11 @@ overlays. The mapping rules live in `core/` (plain Kotlin, no Android) and `src/
   file): for games whose camera stops turning, or is slow to come back, after a long turn. The camera finger of
   aim and free look then stays inside the game window and goes down again in the middle at its edge, instead of
   following the mouse past the edge (#697, "The aim finger past the screen edge").
+- **Keep aim touches inside the aim area** (switch on the game card, off by default, `aimInArea` in the profile
+  file): for games whose camera stops while turning, most often to the left, because the camera finger crossed
+  into the game's movement stick or another control's area. The camera finger of aim and free look then stays
+  inside the region drawn for it in the editor and goes down again in its middle at the region's edge. A smaller
+  region re-centers sooner. It wins over the switch above (#782).
 - **Aim update interval** (settings, 0 to 20 ms in steps of 1, `aimIntervalMs` in `settings.json`, default 0):
   0 moves the aim's finger as soon as the mouse moves. A longer interval moves it at most once per interval, by
   all the movement meanwhile, for a game that turns unevenly with many small steps (#695).
@@ -218,6 +223,14 @@ the path of an injected touch clamps or drops them:
   middle of its region with that step, a touch slop behind and crossed by the same move, as the first touch. A
   step longer than the way to the edge stops at the edge. Off (the default), the finger may leave the window up to
   the bound below (`AimBound.DRIFT`).
+- The region of the aim only placed the finger's first touch; nothing kept the finger in it. Games that read a
+  touch as the camera only while it is over their look area (Gameloft's Modern Combat and N.O.V.A. Legacy keep the
+  movement stick on the left half) stop turning once the finger crosses into another control's area. With the
+  default region (the right half, middle at 72.5% of the width) a turn to the left reaches the left half after
+  22.5% of the width, before a turn to the right reaches the window's edge at 27.5%, so the camera got stuck
+  mostly to the left (#782). *Keep aim touches inside the aim area* (`aimInArea`) keeps the finger 2 px inside
+  the region (`RectBound` of the region, the same clamp as `AimBound.WINDOW`, which is the window's `RectBound`)
+  and re-centers it there the same way; a smaller region re-centers sooner.
 - `PointerCoords` are 32-bit floats from end to end. The finger's place is kept as a double and turned into a
   float only for each event, so rounding never piles up; at 28000 px a float is still exact to about 1/500 px.
   Past that bound the finger goes down again in the middle (`LookFinger.DRIFT_LIMIT_PX`), which keeps the screen
