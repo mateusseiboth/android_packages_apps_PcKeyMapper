@@ -19,8 +19,11 @@ class TouchInjector(private val inputManager: InputManager) {
     /** The time of the last event sent: the next one never carries an earlier time. */
     private var lastEventNanos = 0L
 
-    /** While [injectAt] runs: the time of the mouse movement its frames carry. 0 sends them with the time of now. */
+    /** While [injectAt] runs: the time of the input event its frames carry. 0 sends them with the time of now. */
     private var sourceNanos = 0L
+
+    /** How late the last input event came in: frames of no event (the tick) are set back by it, see [stampNanos]. */
+    private var sourceLagNanos = 0L
 
     /** The fingers still down after the last frame, and the window they went down in. Read by the crash guard. */
     @Volatile
@@ -39,23 +42,32 @@ class TouchInjector(private val inputManager: InputManager) {
     }
 
     /**
-     * The frames [block] makes carry [timeNanos], the time the mouse moved, instead of the time they are sent. Moves
-     * that waited in the queue go out late and together; stamped with the time they were sent, several milliseconds
-     * of movement looked to the game like a step made at once, and the wait before it like a finger at rest, so games
-     * that turn by the speed of the finger, and Android's own touch resampling, turned too fast and then too slow (#697).
+     * The frames [block] makes carry [timeNanos], the time the input event happened, instead of the time they are sent.
+     * Moves that waited in the queue go out late and together; stamped with the time they were sent, several
+     * milliseconds of movement looked to the game like a step made at once, and the wait before it like a finger at
+     * rest, so games that turn by the speed of the finger, and Android's own touch resampling, turned too fast and then
+     * too slow (#697). Keys and buttons carry their own event's time too: stamped with the time of now, a key went out
+     * ahead of the mouse moves of the same moment, and every move after it, held back to stay in order, went out with
+     * the same time as the one before, a step made in no time that the game read as a burst of speed (#807).
      */
-    fun injectAt(timeNanos: Long, block: () -> Unit) {
+    fun <T> injectAt(timeNanos: Long, block: () -> T): T {
+        val previous = sourceNanos
         sourceNanos = timeNanos
-        try {
+        sourceLagNanos = (SystemClock.uptimeNanos() - timeNanos).coerceIn(0L, MAX_LAG_NANOS)
+        return try {
             block()
         } finally {
-            sourceNanos = 0L
+            sourceNanos = previous
         }
     }
 
-    /** Nanoseconds, as the input system keeps them: milliseconds made fast moves 0 or 2 ms apart at random. */
+    /**
+     * Nanoseconds, as the input system keeps them: milliseconds made fast moves 0 or 2 ms apart at random. A frame of
+     * no input event (autofire, a gesture, a stick) is set back by the lateness of the last event, so it stays on the
+     * events' time line and does not push the moves after it to one time (#807). The stream never goes back in time.
+     */
     private fun stampNanos(): Long {
-        val time = sourceNanos.takeIf { it > 0L } ?: SystemClock.uptimeNanos()
+        val time = sourceNanos.takeIf { it > 0L } ?: (SystemClock.uptimeNanos() - sourceLagNanos)
         lastEventNanos = max(lastEventNanos, time)
         return lastEventNanos
     }
@@ -123,5 +135,8 @@ class TouchInjector(private val inputManager: InputManager) {
     private companion object {
         // Not a real device: the dispatcher keeps its own touch state for it, apart from the touchscreen's.
         const val DEVICE_ID = 0
+
+        /** An event that waited longer than this (a busy thread) does not set the tick's frames further back. */
+        const val MAX_LAG_NANOS = 50_000_000L
     }
 }

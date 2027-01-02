@@ -450,8 +450,13 @@ class SessionController(private val service: KeyMapperService) {
 
     // Keys
 
+    /**
+     * The touches a key makes carry the key's own time ([TouchInjector.injectAt]), and the aim's movement queued before
+     * it goes out first, so the stream keeps the order the hand made (#807).
+     */
     fun onKeyEvent(event: KeyEvent): Boolean {
-        val isConsumed = keyRoutes.any { it(event) }
+        flushAimMove()
+        val isConsumed = injector.injectAt(event.eventTimeNanos) { keyRoutes.any { it(event) } }
         syncInput()
         return isConsumed
     }
@@ -484,12 +489,17 @@ class SessionController(private val service: KeyMapperService) {
 
     // Mouse (only arrives while the service consumes it: aiming, a skill held, the hidden mouse, or clicks as touch)
 
+    /** The touches a button, the wheel or a stick makes carry the event's own time, like the aim's moves (#807). */
     fun onMotionEvent(event: MotionEvent) {
         try {
-            if (event.isFromSource(InputDevice.SOURCE_JOYSTICK)) routePad(event) else routeMouse(event)
+            injector.injectAt(event.eventTimeNanos) { routeMotion(event) }
         } finally {
             syncInput()
         }
+    }
+
+    private fun routeMotion(event: MotionEvent) {
+        if (event.isFromSource(InputDevice.SOURCE_JOYSTICK)) routePad(event) else routeMouse(event)
     }
 
     /** Sticks, triggers and the hat: every axis the profile can read goes to the engine, or to the editor that waits for one. */

@@ -254,8 +254,12 @@ the path of an injected touch clamps or drops them:
   at once and the wait before it like a finger at rest, and games that turn by the finger's speed (and Android's
   touch resampling) turned too fast and then too slow (#697). Every injected event carries nanoseconds
   (`MotionEvent.obtainNanoseconds`; milliseconds put fast moves 0 or 2 ms apart at random) and never an earlier
-  time than the one before it. With an *Aim update interval* the move waits until that long after the last one
-  (`SessionController.findAimMoveAt`). Relative movement comes from
+  time than the one before it. Keys, buttons, the wheel and the gamepad carry the time of their own event too
+  (#807): stamped with the time of now, a key went out ahead of the mouse moves of the same moment, and the moves
+  after it, held back to keep the order, went out with one and the same time, a step made in no time that games
+  read as a burst of speed while firing and walking. Frames of no event (autofire, gestures, a stick's tick) are
+  set back by how late the last event came in (up to 50 ms), so they stay on the same time line. With an *Aim
+  update interval* the move waits until that long after the last one (`SessionController.findAimMoveAt`). Relative movement comes from
   `AXIS_RELATIVE_X/Y` (set for every mouse event by `CursorInputMapper` and kept by `PointerChoreographer`),
   so the screen edge does not stop the aim. Button presses are `ACTION_BUTTON_PRESS/RELEASE`. While aiming the
   app also asks for `SOURCE_MOUSE_RELATIVE`: a game that requests pointer capture itself gets the mouse as
