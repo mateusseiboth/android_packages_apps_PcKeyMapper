@@ -425,21 +425,23 @@ class LookFinger(
         if (window.isEmpty) return
         val stepX = dx * sensitivityX * env.sensitivity / window.width
         val stepY = dy * sensitivityY * env.sensitivity / window.height
-        if (!finger.isDown) return pressAtCenter(stepX, stepY, window)
+        if (!finger.isDown) return pressAtCenter(stepX, stepY, window, findSlopBehind(stepX, stepY, window))
         x += stepX
         y += stepY
         if (!bound.isPast(x, y, window)) return finger.moveTo(x.toFloat(), y.toFloat())
         finger.lift()
-        pressAtCenter(stepX, stepY, window)
+        pressAtCenter(stepX, stepY, window, NO_SLOP)
     }
 
     /**
-     * A new touch for a step: it goes down a touch slop behind the middle (against the step) and the step's move
-     * crosses the slop right away, so the game turns the camera on the first move instead of eating it. A step longer
+     * A new touch for a step: it goes down [back] behind the middle and the step's move follows right away. The first
+     * touch of the aim goes down a touch slop behind (against the step), so the move crosses the slop and the game turns
+     * the camera on the first move instead of eating it. A touch again at the edge goes down right in the middle: the
+     * game already turns with the touches, and the slop read as a jump of the camera at every edge (#807). A step longer
      * than the way to the edge stops at the edge when the finger is kept in the window.
      */
-    private fun pressAtCenter(stepX: Float, stepY: Float, window: WindowSize) {
-        val (backX, backY) = findSlopBehind(stepX, stepY, window)
+    private fun pressAtCenter(stepX: Float, stepY: Float, window: WindowSize, back: Pair<Float, Float>) {
+        val (backX, backY) = back
         if (!finger.press(Geometry.clampUnit(centerX - backX), Geometry.clampUnit(centerY - backY))) return
         x = bound.clampX((centerX + stepX).toDouble(), window)
         y = bound.clampY((centerY + stepY).toDouble(), window)
@@ -459,6 +461,8 @@ class LookFinger(
     companion object {
         /** A little more than the usual touch slop (8 dp at 160 dpi, Unity's 10 px drag threshold). */
         const val TOUCH_SLOP_PX = 12f
+
+        private val NO_SLOP = 0f to 0f
 
         /**
          * How far from the window's corner, in pixels, the held finger may drift before it lifts and goes down again in

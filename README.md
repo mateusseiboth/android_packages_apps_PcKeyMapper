@@ -29,8 +29,9 @@ overlays. The mapping rules live in `core/` (plain Kotlin, no Android) and `src/
     and never starts a new touch. It lifts only when the aim is turned off, another camera takes the mouse (free
     look), the layout or the game changes or the key mapper stops; and, as a safety valve, when it drifts more
     than 28000 px from the window's corner (several full turns in one direction), it lifts and goes down again in
-    the middle with the same step. The touch goes down a touch slop (12 px) behind the middle and crosses it with
-    its first move, so the game does not eat the first small move. The aim key also works in a layout without an
+    the middle with the same step. The first touch of the aim goes down a touch slop (12 px) behind the middle and
+    crosses it with its first move, so the game does not eat the first small move; a touch again while aiming goes
+    down right in the middle, since the slop read as a jump of the camera (#807). The aim key also works in a layout without an
     aim, while the aim is on, so the mouse can always be given back.
     Like BlueStacks' *Aim, Pan and Shoot*, the aim also fires. Its *fire* binding (*Left click* by default, any
     mouse button, key or gamepad button) puts a second finger down on the *fire point* (the game's fire button,
@@ -220,8 +221,8 @@ the path of an injected touch clamps or drops them:
   touch keeps its place there, so the camera stops turning and does not come back until the finger has travelled
   back inside). For those the game card's *Keep aim touches inside the game* (`aimInWindow`) keeps the finger
   2 px inside the window (`AimBound.WINDOW`): when a step would take it out, it lifts and goes down again in the
-  middle of its region with that step, a touch slop behind and crossed by the same move, as the first touch. A
-  step longer than the way to the edge stops at the edge. Off (the default), the finger may leave the window up to
+  middle of its region with that step, right in the middle (a touch slop behind, as for the first touch, made the
+  camera jump at every edge, #807). A step longer than the way to the edge stops at the edge. Off (the default), the finger may leave the window up to
   the bound below (`AimBound.DRIFT`).
 - The region of the aim only placed the finger's first touch; nothing kept the finger in it. Games that read a
   touch as the camera only while it is over their look area (Gameloft's Modern Combat and N.O.V.A. Legacy keep the
