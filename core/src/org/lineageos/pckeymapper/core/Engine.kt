@@ -45,19 +45,20 @@ class TouchSurface(private val onFrame: (TouchFrame) -> Unit) {
     fun releaseAll() = points.keys.toList().forEach(::up)
 }
 
-/** Hands out the lowest free finger id, so a control keeps its id while it is held. */
+/**
+ * Hands out finger ids, and a control keeps its id while it is held. The free id given back longest ago goes first (the
+ * first ones in order from 0): an id let go and taken again in the same game frame (the fire lifted as a key pressed,
+ * the camera finger going down again at the edge) made Unity games read the two touches as one that never lifted (#807).
+ * The ids stay under [MAX_FINGERS]: Unreal Engine games drop touches with an index of 10 and up (#290).
+ */
 class PointerPool(private val size: Int = MAX_FINGERS) {
-    private val used = BooleanArray(size)
+    private val free = ArrayDeque((0 until size).toList())
 
-    fun acquire(): Int? {
-        val free = used.indexOfFirst { !it }
-        if (free < 0) return null
-        used[free] = true
-        return free
-    }
+    fun acquire(): Int? = free.removeFirstOrNull()
 
     fun release(id: Int) {
-        if (id in 0 until size) used[id] = false
+        if (id !in 0 until size || id in free) return
+        free.addLast(id)
     }
 
     companion object {
@@ -641,8 +642,8 @@ class KeyMapEngine(
     )
 
     /**
-     * The mouse as one finger (outside aim). It takes the lowest free id of the pool like a mapped control, so a lone
-     * click is pointer 0 as on a touchscreen: Unreal Engine games drop touches with an index of 10 and up (#290).
+     * The mouse as one finger (outside aim). It takes its id from the pool like a mapped control, so it stays under 10:
+     * Unreal Engine games drop touches with an index of 10 and up (#290).
      */
     private val mouseFinger = HeldFinger(env)
     private var controls: List<Control> = profile.controls

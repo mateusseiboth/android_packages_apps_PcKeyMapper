@@ -260,7 +260,10 @@ the path of an injected touch clamps or drops them:
   after it, held back to keep the order, went out with one and the same time, a step made in no time that games
   read as a burst of speed while firing and walking. Frames of no event (autofire, gestures, a stick's tick) are
   set back by how late the last event came in (up to 50 ms), so they stay on the same time line. With an *Aim
-  update interval* the move waits until that long after the last one (`SessionController.findAimMoveAt`). Relative movement comes from
+  update interval* the move waits until that long after the last one (`SessionController.findAimMoveAt`). Finger ids go out in the order they
+  were given back (`PointerPool`, the first ones from 0, always under 10): with the lowest free id, a finger that
+  lifted and one that went down in the same game frame shared an id, and Unity games read them as one touch that
+  never lifted (#807). Relative movement comes from
   `AXIS_RELATIVE_X/Y` (set for every mouse event by `CursorInputMapper` and kept by `PointerChoreographer`),
   so the screen edge does not stop the aim. Button presses are `ACTION_BUTTON_PRESS/RELEASE`. While aiming, the
   mouse going up (`ACTION_UP`, `ACTION_CANCEL`) lets go of every mapped button, and an event whose `buttonState`
@@ -269,8 +272,8 @@ the path of an injected touch clamps or drops them:
   relative events of that source, and the aim then keeps working (those events only aim, they have no place on
   the screen).
 - **Mouse clicks as touch** (`MouseTouchRouter`): the system hands over the whole mouse source, never one
-  button. A press that starts on the left button becomes the mouse finger of the engine. It takes the lowest
-  free id of the same pool as the mapped fingers and gives it back on its release, so a lone click is pointer 0:
+  button. A press that starts on the left button becomes the mouse finger of the engine. It takes an id from
+  the same pool as the mapped fingers and gives it back on its release, so it stays under 10:
   Unreal Engine games drop touches with an index of 10 and up (#290). Over the game, a press that starts on a
   button a tap is bound to goes to that binding up to the mouse's release, and a turn of the wheel the layout
   takes goes to its control whatever is pressed (#606). Over the game any other press and the hover are dropped (`HiddenMouse`, as
