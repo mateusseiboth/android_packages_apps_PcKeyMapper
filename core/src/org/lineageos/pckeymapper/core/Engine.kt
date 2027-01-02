@@ -843,6 +843,16 @@ class KeyMapEngine(
     /** Lets go of every mouse button the mapping holds: the press ended, or was cut, before its release came. */
     fun releaseMouseButtons() = held.filterIsInstance<Binding.Mouse>().forEach { dispatchBinding(it, false) }
 
+    /** True when the mapping holds a mouse button that [buttonState] (the event's pressed buttons) shows up. */
+    fun hasLostMouseRelease(buttonState: Int): Boolean = held.any { it is Binding.Mouse && buttonState and it.button == 0 }
+
+    /**
+     * Lets go of every mouse button the mapping holds that [buttonState] shows up: its release did not arrive (#807), and
+     * the finger it holds, the fire's among them, would stay down until the next press.
+     */
+    fun releaseMouseButtonsNotIn(buttonState: Int) =
+        held.filterIsInstance<Binding.Mouse>().filter { buttonState and it.button == 0 }.forEach { dispatchBinding(it, false) }
+
     /** A gamepad button went down or up. True when the mapping takes it. */
     fun onPadButton(keyCode: Int, isDown: Boolean): Boolean = dispatchBinding(Binding.Pad(keyCode), isDown)
 

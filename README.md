@@ -261,7 +261,9 @@ the path of an injected touch clamps or drops them:
   set back by how late the last event came in (up to 50 ms), so they stay on the same time line. With an *Aim
   update interval* the move waits until that long after the last one (`SessionController.findAimMoveAt`). Relative movement comes from
   `AXIS_RELATIVE_X/Y` (set for every mouse event by `CursorInputMapper` and kept by `PointerChoreographer`),
-  so the screen edge does not stop the aim. Button presses are `ACTION_BUTTON_PRESS/RELEASE`. While aiming the
+  so the screen edge does not stop the aim. Button presses are `ACTION_BUTTON_PRESS/RELEASE`. While aiming, the
+  mouse going up (`ACTION_UP`, `ACTION_CANCEL`) lets go of every mapped button, and an event whose `buttonState`
+  shows a held button up lets go of it, so a lost release no longer keeps the fire pressed (#807). While aiming the
   app also asks for `SOURCE_MOUSE_RELATIVE`: a game that requests pointer capture itself gets the mouse as
   relative events of that source, and the aim then keeps working (those events only aim, they have no place on
   the screen).

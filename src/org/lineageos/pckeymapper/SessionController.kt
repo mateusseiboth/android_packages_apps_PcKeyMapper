@@ -520,14 +520,29 @@ class SessionController(private val service: KeyMapperService) {
         current.mouse.route(event)
     }
 
-    /** Movement is added up ([queueAimMove]); a button or the wheel first hands on the movement before it. */
+    /**
+     * Movement is added up ([queueAimMove]); a button, the wheel or the mouse going up first hands on the movement before
+     * it. Then a mapped button that the event shows up lets go: its release got lost, and the fire stayed pressed (#807).
+     */
     private fun routeAim(current: ActiveGame, event: MotionEvent) {
+        routeAimEvent(current, event)
+        releaseLostButtons(current.engine, event.buttonState)
+    }
+
+    private fun routeAimEvent(current: ActiveGame, event: MotionEvent) {
         if (event.actionMasked in POINTER_ACTIONS) {
             val dx = event.getAxisValue(MotionEvent.AXIS_RELATIVE_X)
             return queueAimMove(dx, event.getAxisValue(MotionEvent.AXIS_RELATIVE_Y), event.eventTimeNanos)
         }
         flushAimMove()
         AIM_ROUTES[event.actionMasked]?.invoke(current.engine, event)
+    }
+
+    /** The movement queued goes out before the release, so the stream keeps its order. */
+    private fun releaseLostButtons(engine: KeyMapEngine, buttonState: Int) {
+        if (!engine.hasLostMouseRelease(buttonState)) return
+        flushAimMove()
+        engine.releaseMouseButtonsNotIn(buttonState)
     }
 
     /**
@@ -607,10 +622,15 @@ class SessionController(private val service: KeyMapperService) {
             { s: KeymapperSettings -> s.pauseHotkey } to { c: SessionController, _: GameWindow -> c.togglePause() },
         )
 
-        /** Buttons and the wheel while aiming; the movement goes through [queueAimMove]. */
+        /**
+         * Buttons, the wheel and the mouse going up while aiming; the movement goes through [queueAimMove]. The mouse up
+         * (the last button released) and its cancel let go of every mapped button, as outside aim ([MouseTouchRouter]).
+         */
         val AIM_ROUTES: Map<Int, (KeyMapEngine, MotionEvent) -> Unit> = mapOf(
             MotionEvent.ACTION_BUTTON_PRESS to { engine, e -> engine.onMouseButton(e.actionButton, true) },
             MotionEvent.ACTION_BUTTON_RELEASE to { engine, e -> engine.onMouseButton(e.actionButton, false) },
+            MotionEvent.ACTION_UP to { engine, _ -> engine.releaseMouseButtons() },
+            MotionEvent.ACTION_CANCEL to { engine, _ -> engine.releaseMouseButtons() },
             MotionEvent.ACTION_SCROLL to { engine, e -> engine.onWheel(wheelOf(e), e.getAxisValue(MotionEvent.AXIS_HSCROLL)) },
         )
     }
